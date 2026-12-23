@@ -1,5 +1,5 @@
 /** Settings model and validation. Pure. */
-import path from 'node:path';
+import { isAbsoluteFolder, rulesOf } from './paths.ts';
 
 export type Theme = 'light' | 'dark' | 'system';
 export type Language = 'en' | 'ar';
@@ -63,14 +63,13 @@ export const LIMITS = {
   maxConcurrent: { min: 1, max: 10 },
   connections: { min: 1, max: 16 },
   speedLimitKiBps: { min: 0, max: 10_000_000 },
-  pathLength: 1024,
   proxyUrl: 260,
   proxyUser: 128,
 } as const;
 
 export function defaultSettings(userProfile: string): Settings {
   return {
-    defaultDir: path.win32.join(userProfile, 'Downloads', 'Sareea'),
+    defaultDir: rulesOf(userProfile).join(userProfile, 'Downloads', 'Sareea'),
     categorySubfolders: true,
     maxConcurrent: 3,
     defaultConnections: 8,
@@ -103,15 +102,6 @@ const KEYS: (keyof Settings)[] = [
   'keepAwake', 'compact', 'sortBy', 'detailsOpen', 'sidebarCollapsed', 'schedule', 'quiet', 'proxyMode', 'proxyUrl', 'proxyUser',
 ];
 
-export function isAbsoluteWindowsPath(p: unknown): p is string {
-  if (typeof p !== 'string' || p.length === 0 || p.length > LIMITS.pathLength) return false;
-  if (p.includes('\0')) return false;
-  if (p.startsWith('\\\\.\\') || p.startsWith('\\\\?\\')) return false; // device and extended paths
-  if (/[<>:"|?*]/.test(p.slice(2))) return false; // also blocks alternate data streams (C:\x:stream)
-  if (p.split(/[\\/]/).some((part) => part === '..')) return false;
-  return path.win32.isAbsolute(p) && /^(?:[a-zA-Z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+)/.test(p);
-}
-
 function isInt(v: unknown, min: number, max: number): v is number {
   return typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
 }
@@ -139,7 +129,7 @@ export function isProxyAddress(v: unknown): v is string {
 function checkField(key: keyof Settings, v: unknown): string | null {
   switch (key) {
     case 'defaultDir':
-      return isAbsoluteWindowsPath(v) ? null : 'defaultDir must be an absolute Windows folder path';
+      return isAbsoluteFolder(v) ? null : 'defaultDir must be an absolute folder path';
     case 'categorySubfolders':
     case 'startWithWindows':
     case 'closeToTray':

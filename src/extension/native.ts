@@ -13,6 +13,10 @@ export interface AddInput {
   /** Cookie header value, only when the user granted this site. Travels to the host for this one download. */
   cookie?: string | null;
   userAgent?: string | null;
+  /** What the browser knows about the file, so the app can tell whether it would get the same one. */
+  finalUrl?: string | null;
+  mime?: string | null;
+  totalBytes?: number | null;
 }
 
 /** The "add" message. Fields that are empty are left out, so nothing meaningless is sent. */
@@ -21,6 +25,9 @@ export function buildAddMessage(input: AddInput): Record<string, unknown> {
   if (input.fileName) msg.fileName = input.fileName;
   if (input.referrer) msg.referrer = input.referrer;
   if (input.pageUrl) msg.pageUrl = input.pageUrl;
+  if (input.finalUrl) msg.finalUrl = input.finalUrl;
+  if (input.mime) msg.mime = input.mime;
+  if (input.totalBytes) msg.totalBytes = input.totalBytes;
   const headers: Record<string, string> = {};
   if (input.cookie) headers.cookie = input.cookie;
   if (input.userAgent) headers.userAgent = input.userAgent;
@@ -33,7 +40,7 @@ export function buildAddMessage(input: AddInput): Record<string, unknown> {
  *  ok               the app accepted the request
  *  host-missing     the browser has no registered host (integration not installed)
  *  app-not-running  the host could not reach the app and could not start it
- *  rejected         the app refused the request (error is the app's short English text, never a value from the request)
+ *  rejected         the app would not get this file (a sign-in page, another size...): it stays in the browser
  *  failed           anything else (host crashed, bad reply)
  */
 export type NativeOutcome =
@@ -56,20 +63,4 @@ export function classifyReply(reply: unknown, lastErrorMessage: string | null): 
     return { kind: 'rejected', error: e || 'rejected' };
   }
   return { kind: 'failed' };
-}
-
-/** Text for the badge tooltip and the popup. */
-export function outcomeText(o: NativeOutcome): string {
-  switch (o.kind) {
-    case 'ok':
-      return 'Sareea DL is running.';
-    case 'app-not-running':
-      return 'Sareea DL not running';
-    case 'host-missing':
-      return 'Sareea DL browser integration is not installed';
-    case 'rejected':
-      return 'Sareea DL did not accept the download';
-    default:
-      return 'Could not reach Sareea DL';
-  }
 }

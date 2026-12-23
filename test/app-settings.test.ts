@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultSettings, isAbsoluteWindowsPath, sanitizeLoadedSettings, validateSettingsPatch } from '../src/app/settings.ts';
+import { defaultSettings, sanitizeLoadedSettings, validateSettingsPatch } from '../src/app/settings.ts';
+import { isAbsoluteFolder } from '../src/app/paths.ts';
 
 const PROFILE = 'C:\\Users\\Tester';
 
@@ -19,23 +20,23 @@ describe('defaultSettings', () => {
   });
 });
 
-describe('isAbsoluteWindowsPath', () => {
+describe('isAbsoluteFolder', () => {
   it('accepts drive and UNC folders', () => {
-    assert.ok(isAbsoluteWindowsPath('C:\\Users\\Tester\\Downloads'));
-    assert.ok(isAbsoluteWindowsPath('D:/media/in'));
-    assert.ok(isAbsoluteWindowsPath('\\\\server\\share\\folder'));
+    assert.ok(isAbsoluteFolder('C:\\Users\\Tester\\Downloads'));
+    assert.ok(isAbsoluteFolder('D:/media/in'));
+    assert.ok(isAbsoluteFolder('\\\\server\\share\\folder'));
   });
   it('rejects relative, device, extended, traversal and stream paths', () => {
     for (const p of ['downloads', '.\\x', '..\\x', '\\Windows', 'C:', 'C:x', '\\\\.\\pipe\\x', '\\\\?\\C:\\x', 'C:\\a\\..\\b', 'C:\\x:stream', 'C:\\a<b', 'C:\\a|b', 'C:\\a?b']) {
-      assert.ok(!isAbsoluteWindowsPath(p), p);
+      assert.ok(!isAbsoluteFolder(p), p);
     }
   });
   it('rejects non-strings, empty, NUL and over-long paths', () => {
-    assert.ok(!isAbsoluteWindowsPath(5));
-    assert.ok(!isAbsoluteWindowsPath(null));
-    assert.ok(!isAbsoluteWindowsPath(''));
-    assert.ok(!isAbsoluteWindowsPath('C:\\a\0b'));
-    assert.ok(!isAbsoluteWindowsPath('C:\\' + 'a'.repeat(1100)));
+    assert.ok(!isAbsoluteFolder(5));
+    assert.ok(!isAbsoluteFolder(null));
+    assert.ok(!isAbsoluteFolder(''));
+    assert.ok(!isAbsoluteFolder('C:\\a\0b'));
+    assert.ok(!isAbsoluteFolder('C:\\' + 'a'.repeat(1100)));
   });
 });
 
@@ -68,6 +69,14 @@ describe('validateSettingsPatch', () => {
     assert.ok(!validateSettingsPatch({ language: 'fr' }).ok);
     assert.ok(!validateSettingsPatch({ closeToTray: 'yes' }).ok);
     assert.ok(!validateSettingsPatch({ defaultDir: 'relative' }).ok);
+  });
+  it('times, days and the proxy', () => {
+    const w = { enabled: true, start: '23:00', stop: '07:30', days: [0, 6] };
+    assert.ok(validateSettingsPatch({ schedule: w, quiet: { ...w, limitKiBps: 100 } }).ok);
+    for (const bad of [{ start: '24:00' }, { stop: '7:30' }, { days: [7] }, { days: [1, 1] }, { days: null }, { enabled: 1 }, { more: 1 }]) assert.ok(!validateSettingsPatch({ schedule: { ...w, ...bad } }).ok, JSON.stringify(bad));
+    assert.ok(!validateSettingsPatch({ quiet: { ...w, limitKiBps: 0 } }).ok);
+    for (const p of ['', 'proxy.local:8080', 'http://10.0.0.1:3128', '[::1]:8080']) assert.ok(validateSettingsPatch({ proxyUrl: p }).ok, p);
+    for (const p of ['proxy.local', 'http://user:pw@host:80', 'host:99999', 'socks5://h:1', 'host:80/path']) assert.ok(!validateSettingsPatch({ proxyUrl: p }).ok, p);
   });
   it('rejects non-objects', () => {
     for (const v of [null, undefined, 5, 'x', [], [1]]) assert.ok(!validateSettingsPatch(v).ok);

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { APP_HOST, APP_INDEX_URL, APP_ORIGIN, APP_SCHEME, resolveAppRequest } from '../src/app/app-scheme.ts';
 
 const ROOT = 'C:\\Program Files\\Sareea DL\\resources\\app.asar\\dist\\renderer';
-const at = (...p: string[]) => path.join(ROOT, ...p);
+const at = (...p: string[]) => path.win32.join(ROOT, ...p);
 
 describe('app:// scheme constants', () => {
   it('the page is app://sareea/index.html', () => {

@@ -135,13 +135,14 @@ describe('native host program', { skip: process.platform !== 'win32' }, () => {
     try {
       const r = await runHost({
         dir,
-        message: { type: 'add', url: 'https://example.com/a.zip', fileName: 'ملف a.zip', referrer: 'https://example.com/', headers: { cookie: 'sid=abc; x=y', userAgent: 'UA/1' } },
+        message: { type: 'add', url: 'https://example.com/a.zip', fileName: 'ملف a.zip', referrer: 'https://example.com/', finalUrl: 'https://cdn.example.com/a.zip', mime: 'application/zip', totalBytes: 5_000_000_000, headers: { cookie: 'sid=abc; x=y', userAgent: 'UA/1' } },
       });
       assert.equal(r.code, 0);
       assert.deepEqual(r.reply, { v: 1, ok: true });
       assert.equal(added.length, 1);
       assert.equal(added[0].url, 'https://example.com/a.zip');
       assert.equal(added[0].fileName, 'ملف a.zip');
+      assert.deepEqual([added[0].finalUrl, added[0].mime, added[0].totalBytes], ['https://cdn.example.com/a.zip', 'application/zip', 5_000_000_000]);
       assert.equal(added[0].referrer, 'https://example.com/');
       assert.equal(added[0].cookie, 'sid=abc; x=y');
       assert.equal(added[0].userAgent, 'UA/1');

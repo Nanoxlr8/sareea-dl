@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isRtl, STRINGS, translate } from '../src/app/strings.ts';
+import { isRtl, PLURALS, STRINGS, translate, translateCount } from '../src/app/strings.ts';
 import type { StringKey } from '../src/app/strings.ts';
-import { formatDateTime, formatDuration, formatRate, formatSize, percent } from '../src/app/fmt.ts';
+import { formatDateTime, formatRate, formatSize, formatSpan, percent } from '../src/app/fmt.ts';
 import { redact } from '../src/app/redact.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -23,25 +23,35 @@ describe('strings table', () => {
     for (const k of enKeys) assert.deepEqual(placeholders(STRINGS.ar[k]), placeholders(STRINGS.en[k]), k);
   });
   it('Arabic really is Arabic for the main labels', () => {
-    for (const k of ['toolbar.add', 'toolbar.pause', 'cat.video', 'status.done', 'settings.title'] as StringKey[]) {
+    for (const k of ['view.all', 'nav.settings', 'tray.quit', 'notify.done', 'finish.sleep'] as StringKey[]) {
       assert.match(STRINGS.ar[k], /[؀-ۿ]/, k);
     }
   });
   it('translate fills placeholders and only RTL languages are RTL', () => {
-    assert.equal(translate('en', 'bar.count', { n: 3 }), '3 downloads');
-    assert.ok(translate('ar', 'bar.count', { n: 3 }).includes('3'));
+    assert.equal(translate('en', 'notify.clipBody', { name: 'a.zip' }), 'Click to add a.zip.');
+    assert.ok(translate('ar', 'notify.clipBody', { name: 'a.zip' }).includes('a.zip'));
     assert.equal(isRtl('ar'), true);
     assert.equal(isRtl('en'), false);
   });
-  it('every data-i18n key used in the HTML and every t() key in the renderer exists', () => {
-    const html = fs.readFileSync(path.join(here, '..', 'src', 'renderer', 'index.html'), 'utf8');
+  it('every key the pages and the main process name exists', () => {
+    const src = path.join(here, '..', 'src');
+    const keys = new Set<string>([...enKeys, ...Object.keys(PLURALS.en)]);
     const used = new Set<string>();
-    for (const m of html.matchAll(/data-i18n(?:-title|-placeholder)?="([^"]+)"/g)) used.add(m[1]);
-    const code = fs.readFileSync(path.join(here, '..', 'src', 'renderer', 'main.ts'), 'utf8') + fs.readFileSync(path.join(here, '..', 'src', 'renderer', 'detail.ts'), 'utf8');
-    for (const m of code.matchAll(/\bt\('([a-zA-Z.]+)'/g)) used.add(m[1]);
-    for (const m of code.matchAll(/ctx\.t\('([a-zA-Z.]+)'/g)) used.add(m[1]);
-    for (const k of used) assert.ok(k in STRINGS.en, `missing string key ${k}`);
-    assert.ok(used.size > 40);
+    for (const dir of ['renderer', 'main']) {
+      for (const f of fs.readdirSync(path.join(src, dir))) {
+        const text = fs.readFileSync(path.join(src, dir, f), 'utf8');
+        if (f.endsWith('.html')) for (const m of text.matchAll(/data-(?:i18n|text|label|title|placeholder)[\w-]*="([^"]+)"/g)) used.add(m[1]);
+        if (f.endsWith('.ts')) for (const m of text.matchAll(/\b(?:t|tt|tn|tc)\('([a-zA-Z.]+)'/g)) used.add(m[1]);
+      }
+    }
+    for (const k of used) assert.ok(keys.has(k), `missing string key ${k}`);
+    assert.ok(used.size > 60, `only ${used.size} keys found`);
+  });
+  it('counts in the plural forms of each language', () => {
+    assert.equal(translateCount('en', 'notifyDone', 1), '1 file finished');
+    assert.equal(translateCount('en', 'notifyDone', 5), '5 files finished');
+    assert.equal(translateCount('ar', 'notifyDone', 2), 'اكتمل ملفان');
+    for (const lang of ['en', 'ar'] as const) assert.deepEqual(Object.keys(PLURALS[lang]).sort(), Object.keys(PLURALS.en).sort());
   });
 });
 
@@ -63,12 +73,12 @@ describe('formatting', () => {
     assert.equal(formatRate(1024 * 1024), '1.00 MB/s');
     assert.equal(formatRate(1024 * 1024, 'ar'), '1.00 م.ب/ث');
   });
-  it('formatDuration', () => {
-    assert.equal(formatDuration(null), '');
-    assert.equal(formatDuration(Number.POSITIVE_INFINITY), '');
-    assert.equal(formatDuration(5), '00:05');
-    assert.equal(formatDuration(125), '02:05');
-    assert.equal(formatDuration(3725), '1:02:05');
+  it('formatSpan', () => {
+    assert.equal(formatSpan(null), '');
+    assert.equal(formatSpan(Number.POSITIVE_INFINITY), '');
+    assert.equal(formatSpan(5), '5 s');
+    assert.equal(formatSpan(94), '1 min 34 s');
+    assert.equal(formatSpan(7500), '2 h 5 min');
   });
   it('formatDateTime is ISO-style', () => {
     assert.equal(formatDateTime(new Date(2026, 9, 20, 7, 5)), '2026-10-20 07:05');

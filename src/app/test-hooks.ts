@@ -16,10 +16,11 @@
 import { createHash } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
+import { rulesOf } from './paths.ts';
 
 export function testDirFromEnv(env: Record<string, string | undefined>): string | null {
   const d = env.SAREEA_DL_TEST_DIR;
-  return d && path.win32.isAbsolute(d) ? d : null;
+  return d && rulesOf(d).isAbsolute(d) ? d : null;
 }
 
 export function pipeSuffixForTestDir(dir: string | null): string {

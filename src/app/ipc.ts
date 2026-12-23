@@ -1,7 +1,10 @@
 /** Validators for everything the renderer sends to the main process. Pure: no Electron. */
-import path from 'node:path';
-import { isAbsoluteWindowsPath, LIMITS } from './settings.ts';
-import type { AddRequest, ProbeRequest, RemoveRequest } from './api.ts';
+import type {
+  AddManyRequest, AddRequest, ItemOptionsRequest, Priority, ProbeRequest, RemoveRequest, RenewRequest, ReorderRequest, WhenFinished,
+} from './api.ts';
+import { MAX_LINKS } from './links.ts';
+import { isAbsoluteFolder } from './paths.ts';
+import { LIMITS } from './settings.ts';
 
 export type Checked<T> = { ok: true; value: T } | { ok: false; error: string };
 
@@ -82,6 +85,29 @@ export function validateProbeRequest(v: unknown): Checked<ProbeRequest> {
   return { ok: true, value: { url: url.value, bridgeToken: token.value } };
 }
 
+function validateDir(v: unknown): Checked<string | null> {
+  if (v === null) return { ok: true, value: null };
+  return isAbsoluteFolder(v) ? { ok: true, value: v } : { ok: false, error: 'dir must be an absolute folder path' };
+}
+
+function validateConnections(v: unknown): Checked<number> {
+  const { min, max } = LIMITS.connections;
+  return typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max ? { ok: true, value: v } : { ok: false, error: `connections must be an integer ${min}-${max}` };
+}
+
+function validateSpeedLimit(v: unknown): Checked<number> {
+  const { min, max } = LIMITS.speedLimitKiBps;
+  return typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max ? { ok: true, value: v } : { ok: false, error: 'speedLimitKiBps must be a non-negative integer' };
+}
+
+/** A date and time in ISO form, not further away than a year. */
+function validateStartAt(v: unknown): Checked<string | null> {
+  if (v === null) return { ok: true, value: null };
+  if (typeof v !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d{1,3})?)?(?:Z|[+-]\d\d:\d\d)$/.test(v)) return { ok: false, error: 'startAt must be an ISO date and time' };
+  const t = Date.parse(v);
+  return Number.isFinite(t) && t < Date.now() + 366 * 24 * 3600_000 ? { ok: true, value: new Date(t).toISOString() } : { ok: false, error: 'startAt is out of range' };
+}
+
 export function validateAddRequest(v: unknown): Checked<AddRequest> {
   const r = asRecord(v);
   if (!r || !exactKeys(r, ['url', 'fileName', 'dir', 'connections', 'start', 'bridgeToken'])) return { ok: false, error: 'bad add request' };
@@ -89,19 +115,123 @@ export function validateAddRequest(v: unknown): Checked<AddRequest> {
   if (!url.ok) return url;
   const name = validateOptionalFileName(r.fileName);
   if (!name.ok) return name;
-  let dir: string | null = null;
-  if (r.dir !== null) {
-    if (!isAbsoluteWindowsPath(r.dir)) return { ok: false, error: 'dir must be an absolute folder path' };
-    dir = r.dir;
-  }
-  const c = r.connections;
-  if (typeof c !== 'number' || !Number.isInteger(c) || c < LIMITS.connections.min || c > LIMITS.connections.max) {
-    return { ok: false, error: `connections must be an integer ${LIMITS.connections.min}-${LIMITS.connections.max}` };
-  }
+  const dir = validateDir(r.dir);
+  if (!dir.ok) return dir;
+  const connections = validateConnections(r.connections);
+  if (!connections.ok) return connections;
   if (typeof r.start !== 'boolean') return { ok: false, error: 'start must be true or false' };
   const token = validateToken(r.bridgeToken);
   if (!token.ok) return token;
-  return { ok: true, value: { url: url.value, fileName: name.value, dir, connections: c, start: r.start, bridgeToken: token.value } };
+  return { ok: true, value: { url: url.value, fileName: name.value, dir: dir.value, connections: connections.value, start: r.start, bridgeToken: token.value } };
+}
+
+export function validateAddManyRequest(v: unknown): Checked<AddManyRequest> {
+  const r = asRecord(v);
+  const keys = ['items', 'dir', 'connections', 'start', 'speedLimitKiBps', 'expectedSha256', 'startAt', 'bridgeToken'];
+  if (!r || !exactKeys(r, keys)) return { ok: false, error: 'bad add request' };
+  if (!Array.isArray(r.items) || r.items.length === 0 || r.items.length > MAX_LINKS) return { ok: false, error: `items must hold 1 to ${MAX_LINKS} links` };
+  const items: AddManyRequest['items'] = [];
+  for (const raw of r.items as unknown[]) {
+    const i = asRecord(raw);
+    if (!i || !exactKeys(i, ['url', 'fileName'])) return { ok: false, error: 'bad item' };
+    const url = validateHttpUrl(i.url);
+    if (!url.ok) return url;
+    const name = validateOptionalFileName(i.fileName);
+    if (!name.ok) return name;
+    items.push({ url: url.value, fileName: name.value });
+  }
+  const dir = validateDir(r.dir);
+  if (!dir.ok) return dir;
+  const connections = validateConnections(r.connections);
+  if (!connections.ok) return connections;
+  if (typeof r.start !== 'boolean') return { ok: false, error: 'start must be true or false' };
+  const limit = validateSpeedLimit(r.speedLimitKiBps);
+  if (!limit.ok) return limit;
+  let expectedSha256: string | null = null;
+  if (r.expectedSha256 !== null) {
+    if (typeof r.expectedSha256 !== 'string' || !/^[0-9a-f]{64}$/i.test(r.expectedSha256)) return { ok: false, error: 'expectedSha256 must be 64 hex characters' };
+    expectedSha256 = r.expectedSha256.toLowerCase();
+  }
+  const startAt = validateStartAt(r.startAt);
+  if (!startAt.ok) return startAt;
+  const token = validateToken(r.bridgeToken);
+  if (!token.ok) return token;
+  if (items.length > 1 && (expectedSha256 || token.value)) return { ok: false, error: 'expectedSha256 and bridgeToken go with a single link' };
+  return {
+    ok: true,
+    value: { items, dir: dir.value, connections: connections.value, start: r.start, speedLimitKiBps: limit.value, expectedSha256, startAt: startAt.value, bridgeToken: token.value },
+  };
+}
+
+export function validateRenewRequest(v: unknown): Checked<RenewRequest> {
+  const r = asRecord(v);
+  if (!r || !exactKeys(r, ['id', 'url', 'bridgeToken'])) return { ok: false, error: 'bad renew request' };
+  const id = validateId(r.id);
+  if (!id.ok) return id;
+  const url = validateHttpUrl(r.url);
+  if (!url.ok) return url;
+  const token = validateToken(r.bridgeToken);
+  if (!token.ok) return token;
+  return { ok: true, value: { id: id.value, url: url.value, bridgeToken: token.value } };
+}
+
+export function validateReorderRequest(v: unknown): Checked<ReorderRequest> {
+  const r = asRecord(v);
+  if (!r || !exactKeys(r, ['ids', 'before'])) return { ok: false, error: 'bad reorder request' };
+  const ids = validateIds(r.ids);
+  if (!ids.ok) return ids;
+  const before = validateWatchId(r.before);
+  if (!before.ok) return before;
+  return { ok: true, value: { ids: ids.value, before: before.value } };
+}
+
+const PRIORITIES: readonly unknown[] = ['high', 'normal', 'low'];
+
+export function validateItemOptions(v: unknown): Checked<ItemOptionsRequest> {
+  const r = asRecord(v);
+  if (!r || Object.keys(r).some((k) => !['id', 'speedLimitKiBps', 'connections', 'priority', 'startAt'].includes(k))) return { ok: false, error: 'bad options request' };
+  const id = validateId(r.id);
+  if (!id.ok) return id;
+  const out: ItemOptionsRequest = { id: id.value };
+  if (r.speedLimitKiBps !== undefined) {
+    const c = validateSpeedLimit(r.speedLimitKiBps);
+    if (!c.ok) return c;
+    out.speedLimitKiBps = c.value;
+  }
+  if (r.connections !== undefined) {
+    const c = validateConnections(r.connections);
+    if (!c.ok) return c;
+    out.connections = c.value;
+  }
+  if (r.priority !== undefined) {
+    if (!PRIORITIES.includes(r.priority)) return { ok: false, error: 'priority must be high, normal or low' };
+    out.priority = r.priority as Priority;
+  }
+  if (r.startAt !== undefined) {
+    const c = validateStartAt(r.startAt);
+    if (!c.ok) return c;
+    out.startAt = c.value;
+  }
+  return { ok: true, value: out };
+}
+
+/** The word undoRemove() needs, as remove() gave it out. */
+export function validateUndoToken(v: unknown): Checked<string> {
+  return typeof v === 'string' && TOKEN_RE.test(v) ? { ok: true, value: v } : { ok: false, error: 'invalid token' };
+}
+
+const ACTIONS: readonly unknown[] = ['none', 'quit', 'sleep', 'shutdown'];
+
+export function validateWhenFinished(v: unknown): Checked<WhenFinished> {
+  return ACTIONS.includes(v) ? { ok: true, value: v as WhenFinished } : { ok: false, error: 'action must be none, quit, sleep or shutdown' };
+}
+
+export function validateFlag(v: unknown): Checked<boolean> {
+  return typeof v === 'boolean' ? { ok: true, value: v } : { ok: false, error: 'must be true or false' };
+}
+
+export function validatePassword(v: unknown): Checked<string> {
+  return typeof v === 'string' && v.length <= 256 && !CONTROL_RE.test(v) ? { ok: true, value: v } : { ok: false, error: 'the password is not valid' };
 }
 
 export function validateRemoveRequest(v: unknown): Checked<RemoveRequest> {
@@ -129,23 +259,4 @@ export function isTrustedSender(frameUrl: string | undefined | null, expectedUrl
   } catch {
     return false;
   }
-}
-
-function norm(p: string): string {
-  return path.win32.normalize(p).replace(/[\\/]+$/, '').toLowerCase();
-}
-
-/** True if child is the same folder as parent or lies inside it (case-insensitive, Windows paths). */
-export function isInsideDir(child: string, parent: string): boolean {
-  const c = norm(child);
-  const p = norm(parent);
-  return c === p || c.startsWith(p + '\\');
-}
-
-/** A folder from the renderer is accepted only if it is the default folder tree or one the user picked in the folder dialog. */
-export function isDirAllowed(dir: string, defaultDir: string, pickedDirs: Iterable<string>): boolean {
-  if (!isAbsoluteWindowsPath(dir)) return false;
-  if (isInsideDir(dir, defaultDir)) return true;
-  for (const p of pickedDirs) if (isInsideDir(dir, p)) return true;
-  return false;
 }

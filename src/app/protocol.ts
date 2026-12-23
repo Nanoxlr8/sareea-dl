@@ -16,6 +16,7 @@ export const LIMITS = {
   pageUrl: 8192,
   cookie: 16384,
   userAgent: 512,
+  mime: 255,
   id: 64,
 } as const;
 
@@ -28,6 +29,11 @@ export type BridgeRequest =
       fileName: string | null;
       referrer: string | null;
       pageUrl: string | null;
+      /** Where the browser's own request ended after redirects. */
+      finalUrl: string | null;
+      /** What the browser sees of the file, to recognise a sign-in page or another file in its place. */
+      mime: string | null;
+      totalBytes: number | null;
       /** Kept in memory for this one download only. Never persisted, never logged. */
       cookie: string | null;
       userAgent: string | null;
@@ -93,7 +99,7 @@ export function parseBridgeLine(line: string): ParsedRequest {
   }
   if (raw.type !== 'add') return fail('type must be "add" or "ping"');
 
-  const allowed = ['v', 'id', 'type', 'url', 'fileName', 'referrer', 'headers', 'pageUrl'];
+  const allowed = ['v', 'id', 'type', 'url', 'fileName', 'referrer', 'headers', 'pageUrl', 'finalUrl', 'mime', 'totalBytes'];
   const extra = Object.keys(raw).filter((k) => !allowed.includes(k));
   if (extra.length > 0) return fail(`unknown field ${extra[0].slice(0, 32)}`);
 
@@ -115,6 +121,19 @@ export function parseBridgeLine(line: string): ParsedRequest {
   const pageUrl = optionalUrl(raw.pageUrl, 'pageUrl', LIMITS.pageUrl);
   if (!pageUrl.ok) return fail(pageUrl.error);
 
+  const finalUrl = optionalUrl(raw.finalUrl, 'finalUrl', LIMITS.url);
+  if (!finalUrl.ok) return fail(finalUrl.error);
+  let mime: string | null = null;
+  if (raw.mime !== undefined && raw.mime !== null && raw.mime !== '') {
+    if (typeof raw.mime !== 'string' || raw.mime.length > LIMITS.mime || CONTROL_RE.test(raw.mime)) return fail('mime is not valid');
+    mime = raw.mime.split(';')[0].trim().toLowerCase() || null;
+  }
+  let totalBytes: number | null = null;
+  if (raw.totalBytes !== undefined && raw.totalBytes !== null) {
+    if (typeof raw.totalBytes !== 'number' || !Number.isSafeInteger(raw.totalBytes) || raw.totalBytes < 0) return fail('totalBytes must be a non-negative integer');
+    totalBytes = raw.totalBytes;
+  }
+
   let cookie: string | null = null;
   let userAgent: string | null = null;
   if (raw.headers !== undefined && raw.headers !== null) {
@@ -129,7 +148,10 @@ export function parseBridgeLine(line: string): ParsedRequest {
     userAgent = u.value;
   }
 
-  return { ok: true, request: { type: 'add', id, url: url.value, fileName, referrer: referrer.value, pageUrl: pageUrl.value, cookie, userAgent } };
+  return {
+    ok: true,
+    request: { type: 'add', id, url: url.value, fileName, referrer: referrer.value, pageUrl: pageUrl.value, finalUrl: finalUrl.value, mime, totalBytes, cookie, userAgent },
+  };
 }
 
 export function formatReply(id: string | number | null, ok: boolean, error?: string): string {

@@ -402,6 +402,8 @@ const en = {
   'dialog.riskyText': '{name} is a program or script. Opening it runs it on this PC. Only continue if you trust where it came from.',
   'dialog.riskyOpen': 'Open anyway',
   'dialog.riskyCancel': 'Cancel',
+  'notify.trayTitle': 'Sareea DL is still running',
+  'notify.trayBody': 'Downloads go on in the background. The icon next to the clock opens it again or quits it.',
 } as const;
 
 export type StringKey = keyof typeof en;
@@ -789,6 +791,8 @@ const ar: Record<StringKey, string> = {
   'dialog.riskyText': '{name} برنامج أو ملف أوامر. فتحه يشغّله على هذا الجهاز. تابع فقط إذا كنت تثق بمصدره.',
   'dialog.riskyOpen': 'فتح على أي حال',
   'dialog.riskyCancel': 'إلغاء',
+  'notify.trayTitle': 'سريع DL ما زال يعمل',
+  'notify.trayBody': 'تستمر التنزيلات في الخلفية. افتحه أو أنهِه من أيقونته بجانب الساعة.',
 };
 
 export const STRINGS: Record<Language, Record<StringKey, string>> = { en, ar };

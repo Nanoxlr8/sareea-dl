@@ -7,18 +7,29 @@
 import { defaultCaptureSettings, isHttpUrl, PAUSE_MINUTES, parseExtensionList, pauseMinutesLeft, sanitizeSettings } from './capture.ts';
 import type { CaptureSettings } from './capture.ts';
 import { originFromPattern, originOf, originPattern } from './cookies.ts';
-import { classifyReply, NATIVE_HOST_NAME, outcomeText } from './native.ts';
+import { classifyReply, NATIVE_HOST_NAME } from './native.ts';
 import type { NativeOutcome } from './native.ts';
+import { languageOf, outcomeKey, TEXTS } from './text.ts';
+import type { TextKey } from './text.ts';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 declare const chrome: any;
 
+const language = languageOf(chrome.i18n.getUILanguage());
+const text = TEXTS[language];
 const SETTINGS_KEY = 'settings';
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
   const e = document.getElementById(id);
   if (!e) throw new Error('missing element ' + id);
   return e as T;
 };
+
+function renderTexts(): void {
+  document.documentElement.lang = language;
+  document.documentElement.dir = language === 'ar' ? 'rtl' : 'ltr';
+  for (const e of document.querySelectorAll<HTMLElement>('[data-text]')) e.textContent = text[e.dataset.text as TextKey];
+  for (const e of document.querySelectorAll<HTMLElement>('[data-label]')) e.setAttribute('aria-label', text[e.dataset.label as TextKey]);
+}
 
 let settings: CaptureSettings = defaultCaptureSettings();
 
@@ -49,15 +60,13 @@ function sendNative(message: Record<string, unknown>): Promise<NativeOutcome> {
 
 async function refreshStatus(): Promise<void> {
   const o = await sendNative({ type: 'ping' });
-  const text = o.kind === 'ok' ? 'Sareea DL is running' : o.kind === 'app-not-running' ? 'Sareea DL is not running' : outcomeText(o);
-  $('statusText').textContent = text;
+  $('statusText').textContent = text[outcomeKey(o)];
   $('dot').className = 'dot ' + (o.kind === 'ok' ? 'ok' : 'bad');
   $('openApp').hidden = o.kind === 'host-missing';
   if (o.kind === 'ok') {
     void chrome.action.setBadgeText({ text: '' });
     void chrome.action.setTitle({ title: 'Sareea DL' });
   }
-  if (o.kind === 'host-missing') $('statusText').textContent = 'Browser integration is not installed. In Sareea DL open Settings and press "Install browser integration".';
 }
 
 $('openApp').addEventListener('click', () => {
@@ -70,10 +79,8 @@ function renderSwitches(): void {
   $<HTMLInputElement>('enabled').checked = settings.enabled;
   const left = pauseMinutesLeft(settings, Date.now());
   const pause = $<HTMLButtonElement>('pause');
-  pause.textContent = left > 0 ? 'Resume capture now' : `Pause capture for ${PAUSE_MINUTES} minutes`;
-  const note = $('pauseNote');
-  note.hidden = left === 0;
-  note.textContent = left > 0 ? `Paused: downloads go through the browser for about ${left} more minute(s).` : '';
+  pause.textContent = left > 0 ? text.resume : text.pause;
+  $('pauseNote').textContent = left > 0 ? text.paused.replace('{n}', String(left)) : '';
   pause.disabled = !settings.enabled;
 }
 
@@ -91,6 +98,7 @@ function addListItem(list: HTMLElement, origin: string, label: string, onClick: 
   const li = document.createElement('li');
   const site = document.createElement('span');
   site.className = 'site';
+  site.dir = 'ltr';
   site.textContent = origin;
   site.title = origin;
   const btn = document.createElement('button');
@@ -112,24 +120,24 @@ async function grantedOrigins(): Promise<string[]> {
   return out;
 }
 
-function showSiteError(text: string | null): void {
+function showSiteError(message: string | null): void {
   const e = $('siteError');
-  e.hidden = text === null;
-  e.textContent = text ?? '';
+  e.hidden = message === null;
+  e.textContent = message ?? '';
 }
 
 // Called straight from a click: permissions.request needs the user gesture.
 function allow(origin: string): void {
   showSiteError(null);
   const pattern = originPattern(origin);
-  if (!pattern) return showSiteError('That is not an http or https address.');
+  if (!pattern) return showSiteError(text.badSite);
   chrome.permissions.request({ origins: [pattern] }).then(
     (granted: boolean) => {
-      if (!granted) showSiteError('The browser did not grant it.');
+      if (!granted) showSiteError(text.notGranted);
       else if (settings.declinedOrigins.includes(origin)) void saveSettings({ declinedOrigins: settings.declinedOrigins.filter((o) => o !== origin) });
       void renderSites();
     },
-    () => showSiteError('The browser did not grant it.'),
+    () => showSiteError(text.notGranted),
   );
 }
 
@@ -146,20 +154,20 @@ async function renderSites(): Promise<void> {
 
   const recentList = $('recent');
   recentList.replaceChildren();
-  for (const o of recent) addListItem(recentList, o, 'Allow sign-in cookies', () => allow(o), true);
+  for (const o of recent) addListItem(recentList, o, text.allow, () => allow(o), true);
 
   const grantedList = $('granted');
   grantedList.replaceChildren();
-  for (const o of granted) addListItem(grantedList, o, 'Revoke', () => revoke(o));
+  for (const o of granted) addListItem(grantedList, o, text.revoke, () => revoke(o));
   $('noGranted').hidden = granted.length > 0;
 }
 
 $('addSite').addEventListener('submit', (e) => {
   e.preventDefault();
-  let text = $<HTMLInputElement>('siteInput').value.trim();
-  if (text && !/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) text = 'https://' + text;
-  const origin = isHttpUrl(text) ? originOf(text) : null;
-  if (!origin) return showSiteError('Enter a site address such as https://example.com');
+  let address = $<HTMLInputElement>('siteInput').value.trim();
+  if (address && !/^[a-z][a-z0-9+.-]*:\/\//i.test(address)) address = 'https://' + address;
+  const origin = isHttpUrl(address) ? originOf(address) : null;
+  if (!origin) return showSiteError(text.badSite);
   $<HTMLInputElement>('siteInput').value = '';
   allow(origin);
 });
@@ -190,6 +198,7 @@ $('resetRules').addEventListener('click', () => {
 // -------------------------------------------------------------------- start
 
 void (async () => {
+  renderTexts();
   await loadSettings();
   renderSwitches();
   renderRules();

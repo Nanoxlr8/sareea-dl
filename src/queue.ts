@@ -327,6 +327,12 @@ export class Queue extends EventEmitter {
     this._schedule();
   }
 
+  /** The headers given for a download, for another link on the same server. They never go to a different one. */
+  headersFor(id: string, url: string): Record<string, string> | undefined {
+    const e = this._entries.get(id);
+    return e && parseHttpUrl(url).origin === parseHttpUrl(e.item.url).origin ? e.headers : undefined;
+  }
+
   /** Try every waiting download now: the network is back, or the PC woke up. */
   retryNow(): void {
     for (const e of this._running) e.download?.retryNow();
@@ -416,6 +422,12 @@ export class Queue extends EventEmitter {
       });
     }
     return true;
+  }
+
+  /** The finished file of a removed download that is to be deleted with it. */
+  trashedFile(id: string): string | null {
+    const e = this._entries.get(id);
+    return e?.trashed?.deleteFile && e.item.status === 'done' ? e.item.path : null;
   }
 
   /** Forget a removed download and delete its partial file. */

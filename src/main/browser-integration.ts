@@ -9,6 +9,7 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { BROWSERS, hostManifestPath, REGISTRY_KEYS, serializeHostManifest } from '../app/browser-integration.ts';
+import { isInsideDir } from '../app/paths.ts';
 import type { BrowserKind } from '../app/browser-integration.ts';
 
 export interface RegResult {
@@ -41,7 +42,7 @@ export function parseRegDefault(stdout: string): string | null {
   return null;
 }
 
-const same = (a: string, b: string): boolean => path.win32.normalize(a).toLowerCase() === path.win32.normalize(b).toLowerCase();
+const same = (a: string, b: string): boolean => isInsideDir(a, b) && isInsideDir(b, a);
 
 export async function integrationState(opts: { dataDir: string; run: RegRunner; browsers?: readonly BrowserKind[] }): Promise<IntegrationState> {
   const manifest = hostManifestPath(opts.dataDir);
