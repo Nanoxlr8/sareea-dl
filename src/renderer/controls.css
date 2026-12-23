@@ -1,0 +1,644 @@
+/* Base and the controls shared by every surface. */
+*,
+::before,
+::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  overflow: hidden;
+  background: var(--app);
+  color: var(--text);
+  font: var(--body);
+  user-select: none;
+  cursor: default;
+  -webkit-font-smoothing: antialiased;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+h1,
+h2,
+h3,
+p,
+dl,
+dd {
+  margin: 0;
+}
+
+svg {
+  display: block;
+  flex: none;
+}
+
+:focus {
+  outline: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.grow {
+  flex: 1;
+}
+
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.sub {
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* numbers keep their place while they change */
+.n {
+  font-variant-numeric: tabular-nums;
+  unicode-bidi: isolate;
+}
+
+/* a path or a link: reads left to right, sits on the reading side of the page */
+.ltr {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ltr bdi {
+  direction: ltr;
+}
+
+/*
+ * Slim scrollbars without arrow buttons. Do not add scrollbar-width or scrollbar-color: Chromium then ignores
+ * these rules and the arrows come back.
+ */
+::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+
+::-webkit-scrollbar-button {
+  display: none;
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  min-height: 40px;
+  border: 4px solid transparent;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--text-3) 45%, transparent) content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  border-width: 3px;
+  background-color: var(--text-3);
+}
+
+/* ---- buttons */
+button {
+  color: inherit;
+  font: inherit;
+  cursor: default;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: var(--r-m);
+  background: var(--raised);
+  box-shadow: var(--lift-1);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition:
+    background-color var(--fast),
+    scale var(--fast);
+}
+
+.btn:hover {
+  background-image: linear-gradient(var(--hover), var(--hover));
+}
+
+.btn:active {
+  scale: 0.98;
+}
+
+.btn:disabled,
+.ib:disabled {
+  opacity: 0.42;
+  pointer-events: none;
+}
+
+.btn.primary {
+  background: var(--accent);
+  box-shadow: none;
+  color: var(--on-accent);
+}
+
+.btn.primary:hover {
+  background: var(--accent-hover);
+}
+
+.btn.danger {
+  background: light-dark(#b92a1c, #c8392a);
+  box-shadow: none;
+  color: #fff;
+}
+
+.btn.danger:hover {
+  background: light-dark(#a02216, #b83122);
+}
+
+.btn.ghost {
+  padding: 0 10px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-2);
+  font-weight: 500;
+}
+
+.btn.ghost:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.btn.ghost.warnish:hover {
+  color: var(--err);
+}
+
+.btn.small {
+  height: 28px;
+  padding: 0 11px;
+  font-size: 12.5px;
+}
+
+/* icon-only */
+.ib {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-m);
+  background: transparent;
+  color: var(--text-2);
+  transition:
+    background-color var(--fast),
+    color var(--fast);
+}
+
+.ib:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.ib:active {
+  background: var(--press);
+}
+
+.ib[aria-pressed='true'],
+.ib[aria-expanded='true'] {
+  background: var(--select);
+  color: var(--accent-text);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 13px;
+  background: var(--hover);
+  color: var(--text-2);
+  font-size: 12px;
+  white-space: nowrap;
+  transition: background-color var(--fast);
+}
+
+.chip:hover {
+  background: var(--press);
+}
+
+.chip.on {
+  background: var(--select);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+kbd {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--hover);
+  color: var(--text-3);
+  font: 500 11px/16px var(--font);
+  direction: ltr;
+  unicode-bidi: isolate;
+  white-space: nowrap;
+}
+
+/* ---- fields */
+.inp {
+  width: 100%;
+  height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--r-m);
+  background: var(--sunken);
+  box-shadow: inset 0 0 0 1px var(--stroke-strong);
+  color: var(--text);
+  font: inherit;
+  user-select: text;
+}
+
+textarea.inp {
+  display: block;
+  height: auto;
+  padding: 9px 12px;
+  resize: none;
+}
+
+.inp:focus {
+  box-shadow: inset 0 0 0 2px var(--accent-text);
+  outline: none;
+}
+
+.inp::placeholder {
+  color: var(--text-3);
+}
+
+.inp[aria-invalid='true'] {
+  box-shadow: inset 0 0 0 2px var(--err);
+}
+
+.inp.narrow {
+  width: 92px;
+  height: 32px;
+}
+
+.inp::-webkit-inner-spin-button,
+.inp::-webkit-outer-spin-button {
+  appearance: none;
+}
+
+.inp::-webkit-calendar-picker-indicator {
+  opacity: 0.6;
+}
+
+.with-unit {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+
+/* checkbox: drawn, so it looks the same in both schemes and in both directions */
+.cb {
+  position: relative;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1.5px var(--stroke-strong);
+  appearance: none;
+  transition: background-color var(--fast);
+}
+
+.cb:checked,
+.cb:indeterminate {
+  background: var(--accent);
+  box-shadow: none;
+}
+
+.cb:checked::after {
+  position: absolute;
+  top: 3px;
+  left: 6px;
+  width: 6px;
+  height: 10px;
+  border: solid var(--on-accent);
+  border-width: 0 2px 2px 0;
+  content: '';
+  rotate: 45deg;
+}
+
+.cb:indeterminate::after {
+  position: absolute;
+  top: 8px;
+  left: 4px;
+  width: 10px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--on-accent);
+  content: '';
+}
+
+/* switch */
+.sw {
+  position: relative;
+  flex: none;
+  width: 40px;
+  height: 22px;
+  margin: 0;
+  border-radius: 11px;
+  box-shadow: inset 0 0 0 1.5px var(--stroke-strong);
+  appearance: none;
+  transition: background-color var(--fast);
+}
+
+.sw::before {
+  position: absolute;
+  inset-block-start: 5px;
+  inset-inline-start: 5px;
+  width: 12px;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--text-2);
+  content: '';
+  transition:
+    translate var(--med) var(--out),
+    scale var(--fast);
+}
+
+.sw:hover::before {
+  scale: 1.15;
+}
+
+.sw:checked {
+  background: var(--accent);
+  box-shadow: none;
+}
+
+.sw:checked::before {
+  background: var(--on-accent);
+  translate: 18px 0;
+}
+
+:root[dir='rtl'] .sw:checked::before {
+  translate: -18px 0;
+}
+
+/* one of a few */
+.seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--r-m);
+  background: var(--sunken);
+  box-shadow: inset 0 0 0 1px var(--stroke);
+}
+
+.seg button {
+  height: 26px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--r-s);
+  background: transparent;
+  color: var(--text-2);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.seg button:hover {
+  color: var(--text);
+}
+
+.seg button[aria-checked='true'] {
+  background: var(--raised);
+  box-shadow: var(--lift-1);
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* - 8 + */
+.step {
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--r-m);
+  background: var(--sunken);
+  box-shadow: inset 0 0 0 1px var(--stroke);
+}
+
+.step output {
+  min-width: 32px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.step .ib {
+  font-size: 16px;
+}
+
+/* week days */
+.days {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.days button {
+  min-width: 32px;
+  height: 32px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--sunken);
+  box-shadow: inset 0 0 0 1px var(--stroke);
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.days button:hover {
+  background-image: linear-gradient(var(--hover), var(--hover));
+}
+
+.days button[aria-pressed='true'] {
+  background: var(--accent);
+  box-shadow: none;
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+/* ---- file type tile, file name, progress bar */
+.tile {
+  --c: var(--t-other);
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--c) var(--tile), transparent);
+  color: var(--c);
+}
+
+.tile[data-c='compressed'] {
+  --c: var(--t-compressed);
+}
+
+.tile[data-c='documents'] {
+  --c: var(--t-documents);
+}
+
+.tile[data-c='music'] {
+  --c: var(--t-music);
+}
+
+.tile[data-c='programs'] {
+  --c: var(--t-programs);
+}
+
+.tile[data-c='video'] {
+  --c: var(--t-video);
+}
+
+.nm {
+  display: flex;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.nm .stem {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  unicode-bidi: isolate;
+}
+
+.nm .ext {
+  flex: none;
+  color: var(--text-2);
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+/* the name box itself is always left to right ([stem][.ext]); in Arabic it sits on the right */
+:root[dir='rtl'] .nm {
+  justify-content: flex-end;
+}
+
+.pb {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--track);
+}
+
+.pb i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--bar);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 240ms linear;
+}
+
+:root[dir='rtl'] .pb i {
+  transform-origin: right;
+}
+
+.pb.idle i {
+  background: var(--text-3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after,
+  ::backdrop {
+    transition-duration: 1ms !important;
+  }
+}
+
+/* Windows high contrast: the system picks the colours, shapes that were only a background need an outline */
+@media (forced-colors: active) {
+  .pb {
+    outline: 1px solid CanvasText;
+  }
+
+  .pb i {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+
+  .btn,
+  .chip,
+  .inp,
+  .seg,
+  .step,
+  .sw,
+  .cb,
+  .days button,
+  .tile {
+    border: 1px solid ButtonBorder;
+  }
+
+  .seg button[aria-checked='true'],
+  .days button[aria-pressed='true'],
+  .sw:checked,
+  .cb:checked {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+}
+
+/* an empty box shows words, so it follows the page; what is typed keeps its own direction */
+:root[dir='rtl'] :is(input:not([type='url']), textarea):placeholder-shown {
+  direction: rtl;
+}
+
+/* pictures of the window itself follow its mirrored layout */
+:root[dir='rtl'] svg.flip {
+  scale: -1 1;
+}

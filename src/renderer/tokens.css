@@ -1,0 +1,81 @@
+/*
+ * Design tokens. Quiet ink surfaces, one cobalt accent (the app icon), status colours only on words and small icons.
+ * Every colour is light-dark(light, dark); the scheme follows the window, which follows Settings.
+ * test/ui-contrast.test.ts reads this file and checks every text and shape pair.
+ */
+:root {
+  color-scheme: light dark;
+
+  /* surfaces */
+  --app: light-dark(#eef0f4, #101217); /* window frame and sidebar */
+  --surface: light-dark(#ffffff, #171a21); /* content */
+  --raised: light-dark(#ffffff, #20242d); /* menus, dialogs, floating bars */
+  --sunken: light-dark(#f3f5f8, #0f1116); /* fields, wells */
+  --hover: light-dark(rgba(18, 26, 46, 0.045), rgba(214, 224, 255, 0.055));
+  --press: light-dark(rgba(18, 26, 46, 0.08), rgba(214, 224, 255, 0.1));
+  --select: light-dark(rgba(31, 85, 229, 0.1), rgba(108, 155, 255, 0.17));
+  --stroke: light-dark(rgba(18, 26, 46, 0.09), rgba(214, 224, 255, 0.1));
+  --stroke-strong: light-dark(rgba(18, 26, 46, 0.49), rgba(214, 224, 255, 0.42)); /* outlines of fields and switches, 3:1 */
+  --scrim: light-dark(rgba(16, 20, 32, 0.32), rgba(0, 0, 0, 0.5));
+
+  /* text */
+  --text: light-dark(#141823, #eceef4);
+  --text-2: light-dark(#475063, #b6bdcc);
+  --text-3: light-dark(#5a6376, #98a0b2);
+
+  /* accent */
+  --accent: light-dark(#1f55e5, #2f69ea);
+  --accent-hover: light-dark(#1a49c9, #346cec);
+  --accent-text: light-dark(#1d4fd6, #8fb2ff);
+  --on-accent: light-dark(#ffffff, #ffffff);
+  --bar: light-dark(#1f55e5, #6596fb); /* progress and graphs */
+  --track: light-dark(#dfe4ec, #2c323e);
+
+  /* status */
+  --ok: light-dark(#0b7340, #58c98f);
+  --warn: light-dark(#865000, #e6ad55);
+  --err: light-dark(#b92a1c, #ff8d80);
+  --err-soft: light-dark(rgba(185, 42, 28, 0.08), rgba(255, 141, 128, 0.12));
+
+  /* file types: icon colour, and the same colour thinned out for the tile */
+  --t-compressed: light-dark(#8f5400, #e6ad55);
+  --t-documents: light-dark(#1d4fd6, #8fb2ff);
+  --t-music: light-dark(#b0246b, #f48fbf);
+  --t-programs: light-dark(#6a3fc4, #b9a0ff);
+  --t-video: light-dark(#0a7480, #5cc9d6);
+  --t-other: light-dark(#55607a, #a7b0c4);
+  --tile: 13%;
+
+  /* depth: a hairline, a floating bar, a dialog */
+  --shade: light-dark(rgba(16, 22, 40, 0.14), rgba(0, 0, 0, 0.45));
+  --shade-deep: light-dark(rgba(16, 22, 40, 0.24), rgba(0, 0, 0, 0.6));
+  --lift-1: 0 0 0 1px var(--stroke), 0 1px 2px light-dark(rgba(16, 22, 40, 0.06), rgba(0, 0, 0, 0));
+  --lift-2: 0 0 0 1px var(--stroke), 0 8px 24px var(--shade);
+  --lift-3: 0 0 0 1px var(--stroke), 0 24px 64px var(--shade-deep);
+
+  /* shape and motion */
+  --r-s: 6px;
+  --r-m: 8px;
+  --r-l: 12px;
+  --r-xl: 16px;
+  --out: cubic-bezier(0.16, 1, 0.3, 1);
+  --fast: 120ms;
+  --med: 200ms;
+
+  --font: 'Segoe UI Variable Text', 'Segoe UI', system-ui, 'Noto Sans Arabic', sans-serif;
+  --display: 'Segoe UI Variable Display', 'Segoe UI', system-ui, 'Noto Sans Arabic', sans-serif;
+  --body: 400 13.5px/20px var(--font);
+}
+
+:root:lang(ar) {
+  --font: 'Segoe UI', 'Noto Sans Arabic', system-ui, sans-serif;
+  --display: var(--font);
+  --body: 400 14px/22px var(--font);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --fast: 1ms;
+    --med: 1ms;
+  }
+}

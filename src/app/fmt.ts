@@ -24,16 +24,20 @@ export function formatRate(bytesPerSec: number, lang: Language = 'en'): string {
   return formatSize(bytesPerSec, lang) + PER_SEC[lang];
 }
 
-/** mm:ss or h:mm:ss, empty when unknown. */
-export function formatDuration(seconds: number | null | undefined): string {
+const SPAN: Record<Language, [string, string, string, string]> = { en: ['d', 'h', 'min', 's'], ar: ['ي', 'س', 'د', 'ث'] };
+
+/** A length of time in words, two units at most: "14 s", "1 min 34 s", "2 h 5 min". Empty when unknown. */
+export function formatSpan(seconds: number | null | undefined, lang: Language = 'en'): string {
   if (seconds === null || seconds === undefined || !Number.isFinite(seconds) || seconds < 0) return '';
-  const s = Math.round(seconds);
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const sec = s % 60;
-  const mm = String(m).padStart(2, '0');
-  const ss = String(sec).padStart(2, '0');
-  return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+  const [d, h, m, s] = SPAN[lang];
+  const total = Math.round(seconds);
+  if (total < 60) return `${total} ${s}`;
+  if (total < 600) return `${Math.floor(total / 60)} ${m} ${total % 60} ${s}`;
+  const minutes = Math.round(total / 60);
+  if (minutes < 60) return `${minutes} ${m}`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return minutes % 60 ? `${hours} ${h} ${minutes % 60} ${m}` : `${hours} ${h}`;
+  return hours % 24 ? `${Math.floor(hours / 24)} ${d} ${hours % 24} ${h}` : `${Math.floor(hours / 24)} ${d}`;
 }
 
 /** ISO-style local date and time: 2026-10-20 14:32. Empty for an invalid date. */
