@@ -75,8 +75,8 @@ const finishMenu = (): MenuEntry[] => [
 ];
 const moreMenu = (): MenuEntry[] => [
   { heading: t('list.view') },
-  { label: t('list.compact'), checked: live.settings.compact, run: () => void attempt(api.setSettings({ compact: !live.settings.compact })) },
-  { label: t('list.mini'), checked: live.status.miniOpen, run: () => void attempt(api.showMini(!live.status.miniOpen)) },
+  { label: t('list.compact'), checked: live.settings.compact, toggle: true, run: () => void attempt(api.setSettings({ compact: !live.settings.compact })) },
+  { label: t('list.mini'), checked: live.status.miniOpen, toggle: true, run: () => void attempt(api.showMini(!live.status.miniOpen)) },
   '-',
   ...finishMenu(),
 ];

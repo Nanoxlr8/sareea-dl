@@ -5,7 +5,7 @@ import type { IconName } from './icons.ts';
 import { rtl } from './i18n.ts';
 
 export type MenuEntry =
-  | { label: string; icon?: IconName; keys?: string; danger?: boolean; checked?: boolean; run: () => void }
+  | { label: string; icon?: IconName; keys?: string; danger?: boolean; checked?: boolean; /** Switches on and off by itself instead of being one of a few. */ toggle?: boolean; run: () => void }
   | { heading: string }
   | { form: HTMLFormElement }
   | '-';
@@ -26,7 +26,7 @@ function entry(e: MenuEntry): HTMLElement {
   if ('form' in e) return e.form;
   const b = h('button', `mi${e.danger ? ' danger' : ''}`, e.checked === undefined ? (e.icon ? icon(e.icon, 16) : h('span')) : e.checked ? icon('check', 16) : h('span'), h('span', 'l', e.label), e.keys ? h('kbd', '', e.keys) : null);
   b.type = 'button';
-  b.setAttribute('role', e.checked === undefined ? 'menuitem' : 'menuitemradio');
+  b.setAttribute('role', e.checked === undefined ? 'menuitem' : e.toggle ? 'menuitemcheckbox' : 'menuitemradio');
   if (e.checked !== undefined) b.setAttribute('aria-checked', String(e.checked));
   b.addEventListener('click', () => {
     closeMenu();
@@ -103,5 +103,7 @@ export function openMenu(at: MenuPlace, label: string, entries: MenuEntry[]): vo
 
   menu.showPopover();
   placeMenu(menu, at);
-  (menu.querySelector<HTMLElement>('[aria-checked="true"]') ?? items[0])?.focus({ preventScroll: true });
+  // a menu of choices starts on the current one, a menu of commands on the first
+  const choices = menu.querySelectorAll('.mi:not([role="menuitemradio"])').length === 0;
+  ((choices ? menu.querySelector<HTMLElement>('[aria-checked="true"]') : null) ?? items[0])?.focus({ preventScroll: true });
 }

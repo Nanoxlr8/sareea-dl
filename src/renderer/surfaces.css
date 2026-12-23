@@ -56,8 +56,12 @@ dialog[open]::backdrop {
   display: grid;
   gap: 14px;
   max-height: inherit;
-  padding: 20px 22px 18px;
+  padding: 20px 22px 0;
   overflow: hidden auto;
+}
+
+.dlg:not(:has(> .foot)) {
+  padding-bottom: 20px;
 }
 
 .dlg h2 {
@@ -73,11 +77,16 @@ dialog[open]::backdrop {
   font-size: 12.5px;
 }
 
+/* the buttons stay in sight when a low window makes the dialog scroll */
 .foot {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding-top: 4px;
+  padding: 4px 0 18px;
+  background: var(--raised);
 }
 
 dialog.ask {
@@ -85,11 +94,31 @@ dialog.ask {
 }
 
 /* ---- add links */
-.pad {
+.dlg .field > .sub {
+  margin-top: 6px;
+}
+
+.lk-box {
+  display: grid;
+  gap: 12px;
+}
+
+.lk-box:not(:has(.lk)) {
+  display: none;
+}
+
+.lk-all {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--stroke);
+}
+
+.dlg .cookie {
+  display: flex;
+  align-items: center;
+  gap: 7px;
 }
 
 .lk-list {
@@ -184,6 +213,9 @@ dialog.ask {
 }
 
 .opts .step {
+  justify-content: space-between;
+  width: 100%;
+  min-width: 108px;
   height: 36px;
 }
 
@@ -250,8 +282,12 @@ dialog.ask {
 }
 
 .menu .mi:focus {
-  background: var(--press);
   outline: none;
+}
+
+.menu .mi:hover,
+body.keyboard .menu .mi:focus {
+  background: var(--press);
 }
 
 .menu .mi[aria-checked='true'] svg {
@@ -378,7 +414,7 @@ dialog.ask {
 
 .set-in {
   display: grid;
-  grid-template-columns: 148px minmax(0, 680px) 148px;
+  grid-template-columns: 132px minmax(0, 680px);
   column-gap: 28px;
   justify-content: center;
 }
@@ -501,7 +537,7 @@ dialog.ask {
 }
 
 .set-r .inp.time {
-  width: 112px;
+  width: 136px;
 }
 
 .about {
@@ -509,6 +545,10 @@ dialog.ask {
   align-items: center;
   gap: 16px;
   padding: 16px;
+}
+
+.about span {
+  display: block;
 }
 
 .about svg {
@@ -530,12 +570,6 @@ dialog.ask {
   justify-content: space-between;
   gap: 10px;
   color: var(--text-2);
-}
-
-@media (max-width: 1160px) {
-  .set-in {
-    grid-template-columns: 132px minmax(0, 680px);
-  }
 }
 
 @media (max-width: 940px) {

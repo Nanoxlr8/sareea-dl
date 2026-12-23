@@ -105,7 +105,7 @@ export function openRenew(it: ViewItem, prefill?: { url: string; bridgeToken: st
     'renew',
     t('add.titleRenew'),
     { cls: 'renew' },
-    h('div', 'lk one', tile, h('div', 'mid', name, h('span', 'sub n', progressText(it.downloaded, it.size)))),
+    h('div', 'lk-list', h('div', 'lk one', tile, h('div', 'mid', name, h('span', 'sub n', progressText(it.downloaded, it.size))))),
     h('p', '', t('renew.text')),
     h('label', 'field', h('span', 'cap', t('renew.label')), input),
     fail,

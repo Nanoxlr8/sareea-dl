@@ -11,7 +11,7 @@ const PATHS = {
   close: ['M6.5 6.5l11 11M17.5 6.5l-11 11'],
   more: ['M6 12h.01M12 12h.01M18 12h.01'],
   trash: ['M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.8 11.5a1.5 1.5 0 0 0 1.5 1.4h6.4a1.5 1.5 0 0 0 1.5-1.4L17.5 7'],
-  remove: ['M4 6.5h16M4 12h16M4 17.5h7M14.5 17.5H20'],
+  remove: ['M4 6.5h16M4 12h8M4 17.5h7M15.5 13l5 5M20.5 13l-5 5'],
   folder: ['M3.5 17.5v-10A1.5 1.5 0 0 1 5 6h4l2 2.3h8a1.5 1.5 0 0 1 1.5 1.5v7.7A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z'],
   open: ['M13.5 5H19v5.5M19 5l-8 8M17 14v3.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 5 17.5v-9A1.5 1.5 0 0 1 6.5 7H10'],
   retry: ['M19 12a7 7 0 1 1-2.1-5L19 9M19 4.5V9h-4.5'],
@@ -90,6 +90,7 @@ export function icon(name: IconName, size = 18): SVGSVGElement {
     templates.set(name, t);
   }
   const n = t.cloneNode(true) as SVGSVGElement;
+  if (name === 'rail' || name === 'panel') n.classList.add('flip');
   n.setAttribute('width', String(size));
   n.setAttribute('height', String(size));
   return n;

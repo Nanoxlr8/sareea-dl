@@ -45,7 +45,7 @@ export function openAdd(o: { text?: string; prefill?: AddPrefill } = {}): void {
 
   // ---- parts
   const text = h('textarea', 'inp');
-  text.rows = 3;
+  text.rows = prefill ? 2 : 3;
   text.dir = 'ltr';
   text.spellcheck = false;
   text.placeholder = t('add.placeholder');
@@ -67,6 +67,14 @@ export function openAdd(o: { text?: string; prefill?: AddPrefill } = {}): void {
   name.dir = 'auto';
   name.spellcheck = false;
   name.maxLength = 255;
+  /** The name follows the link until it is typed over. */
+  let named = false;
+  const suggestName = (suggestion: string): void => {
+    if (!named) name.value = suggestion;
+  };
+  name.addEventListener('input', () => {
+    named = name.value.trim() !== '';
+  });
   const nameField = h('label', 'field', h('span', 'cap', t('add.name')), name);
   const folderText = h('span', 'grow');
   const reset = iconButton('undo', t('add.reset'), () => {
@@ -175,7 +183,7 @@ export function openAdd(o: { text?: string; prefill?: AddPrefill } = {}): void {
     hint.hidden = lines.length > 0;
     nameField.hidden = !single;
     shaField.hidden = !single;
-    if (single) name.placeholder = lines[0].info?.fileName ?? prefill?.fileName ?? nameFromUrl(lines[0].url);
+    if (single) suggestName(lines[0].info?.fileName ?? prefill?.fileName ?? nameFromUrl(lines[0].url));
     drawTotals();
     while (checking < PROBES_AT_ONCE && checkNext());
   }
@@ -206,7 +214,7 @@ export function openAdd(o: { text?: string; prefill?: AddPrefill } = {}): void {
     }
     if (!lines.includes(line)) return;
     line.draw();
-    if (lines.length === 1 && line.info) name.placeholder = line.info.fileName;
+    if (lines.length === 1 && line.info) suggestName(prefill?.fileName ?? line.info.fileName);
     drawTotals();
   }
 
@@ -242,7 +250,7 @@ export function openAdd(o: { text?: string; prefill?: AddPrefill } = {}): void {
     }
     const typedName = name.value.trim();
     const request: AddManyRequest = {
-      items: wanted.map((l) => ({ url: l.url, fileName: single && typedName ? typedName : (l.info?.fileName ?? prefill?.fileName ?? null) })),
+      items: wanted.map((l) => ({ url: l.url, fileName: single && typedName ? typedName : (l.info?.fileName ?? null) })),
       dir,
       connections,
       start,

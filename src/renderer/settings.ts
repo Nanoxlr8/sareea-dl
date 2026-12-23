@@ -96,8 +96,16 @@ function timeWindow<W extends TimeWindow>(w: W, ic: IconName, title: StringKey, 
   return out;
 }
 
+/** A button that opens a menu of values. */
+function choice(text: string, open: () => void): HTMLButtonElement {
+  const b = button('btn', null, text, open);
+  b.append(icon('chevron', 16));
+  b.setAttribute('aria-haspopup', 'menu');
+  return b;
+}
+
 function quietLimit(q: QuietHours): HTMLElement {
-  const b = button('btn', 'chevron', limitText(q.limitKiBps), () =>
+  const b = choice(limitText(q.limitKiBps), () =>
     openMenu(b, t('set.quietLimit'), LIMIT_PRESETS.map((kib) => ({ label: limitText(kib), checked: q.limitKiBps === kib, run: () => change({ quiet: { ...q, limitKiBps: kib } }) }))),
   );
   return row(null, t('set.quietLimit'), null, b);
@@ -113,7 +121,8 @@ function browserRows(): HTMLElement[] {
   const v = integration;
   const ready = v.chrome === 'installed' && v.edge === 'installed';
   const any = v.chrome !== 'missing' || v.edge !== 'missing';
-  const install = button('btn primary', null, t(any ? 'set.update' : 'set.install'), () => void setIntegration(true));
+  const stale = v.chrome === 'stale' || v.edge === 'stale';
+  const install = button('btn primary', null, t(stale ? 'set.update' : 'set.install'), () => void setIntegration(true));
   const remove = button('btn', null, t('set.uninstall'), () => void setIntegration(false));
   const folder = button('btn', 'folder', t('set.extension.open'), () => void attempt(api.openExtensionFolder()));
   return [
@@ -214,7 +223,7 @@ export function renderSettings(): void {
       if (r.ok && r.dir) change({ defaultDir: r.dir });
     });
   });
-  const limit = button('btn', 'chevron', limitText(s.speedLimitKiBps), () => openMenu(limit, t('limit.title'), limitMenu()));
+  const limit = choice(limitText(s.speedLimitKiBps), () => openMenu(limit, t('limit.title'), limitMenu()));
 
   const content: Record<Section, HTMLElement[]> = {
     saving: [row('folder', t('set.folder'), ltr('', s.defaultDir), change1), onOff('sort', 'categorySubfolders', 'set.subfolders', 'set.subfolders.d')],

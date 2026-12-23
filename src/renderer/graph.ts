@@ -59,7 +59,13 @@ export function drawSpeed(s: Surface, samples: readonly number[]): void {
   g.lineWidth = 1.75;
   g.lineJoin = 'round';
   g.strokeStyle = s.color;
+  const quiet = samples.every((v) => v === 0);
+  g.globalAlpha = quiet ? 0.28 : 1;
   g.stroke();
+  if (quiet) {
+    g.globalAlpha = 1;
+    return;
+  }
   g.lineTo(x(samples.length - 1), h);
   g.lineTo(x(0), h);
   g.closePath();

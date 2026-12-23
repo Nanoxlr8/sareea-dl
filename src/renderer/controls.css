@@ -632,3 +632,13 @@ textarea.inp {
     forced-color-adjust: none;
   }
 }
+
+/* an empty box shows words, so it follows the page; what is typed keeps its own direction */
+:root[dir='rtl'] :is(input:not([type='url']), textarea):placeholder-shown {
+  direction: rtl;
+}
+
+/* pictures of the window itself follow its mirrored layout */
+:root[dir='rtl'] svg.flip {
+  scale: -1 1;
+}

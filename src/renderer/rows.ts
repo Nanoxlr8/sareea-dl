@@ -1,7 +1,7 @@
 /** One row of the list: tile, name, progress bar, a quiet line of facts, percentage or actions. */
 import type { ErrorCode, ViewItem } from '../app/api.ts';
 import { percent } from '../app/fmt.ts';
-import { button, h, hostOf, iconButton, setAttr, setName, setText } from './dom.ts';
+import { button, h, hostOf, iconButton, label, setAttr, setName, setText } from './dom.ts';
 import { icon } from './icons.ts';
 import type { IconName } from './icons.ts';
 import { clockText, language, progressText, rateText, sizeText, spanText, t, whenText } from './i18n.ts';
@@ -101,7 +101,7 @@ function itemView(): RowView {
   bar.setAttribute('role', 'progressbar');
   const state = h('span', 'st');
   const a = h('span', 'a n');
-  const b = h('span', 'n');
+  const b = h('span', 'b n');
   const x = h('span', 'x');
   const mid = h('div', 'mid', name, bar, h('div', 'meta', state, a, b, x));
   mid.setAttribute('role', 'gridcell');
@@ -144,7 +144,7 @@ function itemView(): RowView {
 
     // the bar: gone for finished files. When a file finishes in view it fades first, then the row changes its height of content
     const p = percent(it.downloaded, it.size);
-    const hasBar = !done && it.size !== null && (running || p > 0);
+    const hasBar = !done && it.status !== 'error' && it.size !== null && (running || p > 0);
     const justDone = done && !wasDone && !reused && !bar.hidden;
     wasDone = done;
     bar.classList.toggle('gone', justDone);
@@ -181,6 +181,7 @@ function itemView(): RowView {
         ...want.map((act) => {
           const text = act === 'more' ? t('action.more') : t(`action.${act}`);
           const node = act === 'renew' || act === 'retry' || act === 'redownload' ? button('btn small', ACT_ICON[act], text) : iconButton(ACT_ICON[act], text);
+          label(node, text);
           node.dataset.act = act;
           node.tabIndex = -1; // the list is one tab stop; the same actions are in the row menu and on keys
           return node;

@@ -123,15 +123,27 @@ body.rail #body {
   flex-direction: column;
   gap: 2px;
   min-height: 0;
-  overflow-y: auto;
-  padding: 4px 10px 12px;
+  padding: 4px 0 12px;
 }
 
-#side::-webkit-scrollbar {
+#side > :not(#navs) {
+  width: auto;
+  margin-inline: 10px;
+}
+
+/* a low window scrolls the views; the speed and Settings stay in sight */
+#navs {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 10px;
+}
+
+#navs::-webkit-scrollbar {
   width: 8px;
 }
 
-#side::-webkit-scrollbar-thumb {
+#navs::-webkit-scrollbar-thumb {
   border-width: 2px;
 }
 
@@ -247,6 +259,12 @@ canvas {
   white-space: nowrap;
 }
 
+@media (max-height: 600px) {
+  #spGraph {
+    display: none;
+  }
+}
+
 /* collapsed sidebar: icons only, every one keeps its name and tooltip */
 body.rail :is(.nav-i .l, .nav-h, .brand .l) {
   display: none;
@@ -284,8 +302,12 @@ body.rail #navType {
   padding-top: 6px;
 }
 
+body.rail #navs::-webkit-scrollbar {
+  width: 0;
+}
+
 body.rail #speed {
-  margin-inline: -4px;
+  margin-inline: 6px;
   padding: 6px 2px;
   text-align: center;
 }
@@ -494,9 +516,30 @@ body.keyboard #list:focus .it.cur .card {
   color: var(--err);
 }
 
-.meta .x {
+.meta > :not(.st) {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.meta .b {
+  flex-shrink: 10;
+}
+
+.meta .x {
+  flex-shrink: 1000;
+}
+
+/* the site reads left to right in Arabic too, so a long one loses its end, not its start */
+:root[dir='rtl'] .meta .x {
+  position: relative;
+  padding-right: 9px;
+  direction: ltr;
+}
+
+:root[dir='rtl'] .meta .x:not(:empty)::before {
+  position: absolute;
+  right: 0;
+  margin: 0;
 }
 
 /* end of a row: the percentage, swapped for two buttons on hover, selection or keyboard focus. Same box, so nothing moves. */
@@ -562,7 +605,7 @@ body.compact .it .tile svg {
 }
 
 body.compact .mid {
-  grid-template-columns: minmax(0, 1fr) 96px 216px;
+  grid-template-columns: minmax(0, 1fr) 96px 248px;
   column-gap: 14px;
   align-items: center;
 }
@@ -586,8 +629,14 @@ body.compact .acts .btn {
   height: 28px;
 }
 
-body.compact .acts .ib {
+body.compact .acts :is(.ib, .btn) {
   width: 28px;
+  margin: 0;
+  padding: 0;
+}
+
+body.compact .acts .btn .l {
+  display: none;
 }
 
 /* moving rows inside the queue */
@@ -691,6 +740,11 @@ body.compact .acts .ib {
   padding-block: 6px;
   text-overflow: ellipsis;
   line-height: 20px;
+}
+
+.toast .btn {
+  color: var(--accent-text);
+  font-weight: 600;
 }
 
 .toast > svg {
