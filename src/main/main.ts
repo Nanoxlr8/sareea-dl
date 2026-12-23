@@ -548,6 +548,7 @@ void app.whenReady().then(async () => {
       code = await runSelfTest({
         controller,
         win,
+        mini: () => windows.mini,
         pipe: bridge.pipePath,
         log,
         outFile: TEST_MODE.selfTestOut,

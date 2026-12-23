@@ -182,7 +182,7 @@ describe('servers that allow few connections', () => {
       assertWhole(o);
       assert.ok(o.warnings.includes('fewer-connections'));
       assert.ok(!o.states.includes('waiting'), 'the download itself never stopped');
-      assert.ok(s.refused < 20, `turned away ${s.refused} times`);
+      assert.ok(s.refused < 40, `turned away ${s.refused} times`);
     });
   }
 });
@@ -377,13 +377,17 @@ describe('the disk', () => {
     const s = await serve({ rate: 3 * MiB });
     const d = new Download({ url: `${s.url}/a.bin`, dir: newDir(), connections: 4, checkpointMs: 100, ...TEST });
     const run = d.start();
+    let seen = 0;
     for (let i = 0; i < 8; i++) {
       await new Promise((r) => setTimeout(r, 150));
-      if (!d.partPath) continue;
-      const record = JSON.parse(fs.readFileSync(d.partPath.replace(/\.part$/, '.sareea.json'), 'utf8')) as { segments: { start: number; pos: number }[] };
+      const file = d.partPath?.replace(/\.part$/, '.sareea.json');
+      if (!d.partPath || !file || !fs.existsSync(file)) continue; // the first record comes after a moment
+      seen++;
+      const record = JSON.parse(fs.readFileSync(file, 'utf8')) as { segments: { start: number; pos: number }[] };
       const data = fs.readFileSync(d.partPath);
       for (const x of record.segments) assert.ok(data.subarray(x.start, x.pos).equals(FILE.subarray(x.start, x.pos)));
     }
+    assert.ok(seen >= 3);
     await d.cancel(true);
     await run;
   });

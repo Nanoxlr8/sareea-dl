@@ -16,11 +16,11 @@ import net from 'node:net';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
-import { BrowserWindow } from 'electron';
+import type { BrowserWindow } from 'electron';
 import type { AppController } from './controller.ts';
 import type { Logger } from './logger.ts';
 
-const SIZE = 12 * 1024 * 1024;
+const SIZE = 12_582_912; // 12 MiB, written out so that the release build can drop it
 const NAME = 'proof-video.mp4';
 
 /** Serves one file with range support, slowly enough to be paused on the way, and one sign-in page. */
@@ -62,6 +62,7 @@ async function startServer(data: Buffer): Promise<{ base: string; close(): void 
 export interface SelfTestEnv {
   controller: AppController;
   win: BrowserWindow;
+  mini: () => BrowserWindow | null;
   pipe: string;
   log: Logger;
   outFile: string | null;
@@ -289,7 +290,7 @@ export async function runSelfTest(env: SelfTestEnv): Promise<number> {
 
     // 9. the mini window has its own page and may ask for little
     await ev(`window.sareea.showMini(true)`);
-    const mini = await waitFor('the mini window', () => BrowserWindow.getAllWindows().find((w) => w !== win && w.webContents.getURL().endsWith('/mini.html')), 5000);
+    const mini = await waitFor('the mini window', () => env.mini(), 5000);
     const inMini = <T>(code: string) => mini.webContents.executeJavaScript(code, true) as Promise<T>;
     await waitFor('the mini page', () => inMini<boolean>(`document.body?.dataset.ready === '1'`), 10000);
     const refused = await inMini<{ ok: boolean }[]>(`Promise.all([window.sareea.setSettings({language:'ar'}), window.sareea.openFile('${id}'), window.sareea.remove({ids:['${id}'],deleteFile:true})])`);

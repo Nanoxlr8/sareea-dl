@@ -36,6 +36,8 @@ export interface Hostile {
   gets: { url: string; range: string | null; headers: http.IncomingHttpHeaders }[];
   heads: number;
   refused: number;
+  /** Bytes of the file written so far, with a `rate` only. */
+  sent: number;
   habits: Habits;
   /** Cut every connection and refuse new ones. */
   down(): Promise<void>;
@@ -94,7 +96,9 @@ export async function startHostile(habits: Habits): Promise<Hostile> {
         res.end();
         return;
       }
-      res.write(body.subarray(at, Math.min(to + 1, at + step)));
+      const piece = body.subarray(at, Math.min(to + 1, at + step));
+      res.write(piece);
+      h.sent += piece.length;
       at += step;
     }, 20);
     res.on('close', () => clearInterval(timer));
@@ -115,6 +119,7 @@ export async function startHostile(habits: Habits): Promise<Hostile> {
     gets: [],
     heads: 0,
     refused: 0,
+    sent: 0,
     habits,
     down: stop,
     async up() {
