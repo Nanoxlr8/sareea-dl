@@ -37,7 +37,7 @@ Packaged app: `out/Sareea DL-win32-x64/Sareea DL.exe` (asar on, app icon, harden
 contains no test hook. `out-test/` is the **test** flavour used by the self-test and the end-to-end test (see
 "Build flavours" in [security.md](security.md)). `out/`, `out-test/`, `dist/` and `dist-test/` are not committed.
 
-### Browser extension (phase 3)
+### Browser extension
 
 Settings has **Install browser integration** and **Remove browser integration** (off by default, nothing registers
 itself). Install, then load `out/extension` (or the folder the Settings button opens) in Chrome or Edge with
@@ -51,11 +51,14 @@ Test flavour only (`npm start -- --self-test`, or `out-test/Sareea DL-win32-x64/
 folder and uses the real window. It checks that the page is served from `app://sareea/index.html` (not `file:`),
 that the scheme handler serves only the renderer files and refuses traversal, that the page has no Node access
 and no CSP errors, that hostile IPC calls are refused, that the bridge pipe answers and rejects bad input, then a
-bridge "add" opens the prefilled Add dialog, "Start now" downloads
-`https://proof.ovh.net/files/10Mb.dat` (10 485 760 bytes), the list shows it as completed, and the UI
-flips to Arabic RTL. It prints `SELF-TEST PASS` or `FAIL` plus a JSON report (27 checks) and exits 0 or 1.
+bridge "add" opens the prefilled Add dialog and the file (12 MiB from a server inside the app, no internet needed) is
+downloaded with a pause on the way, removed and brought back, and Settings, Arabic, the dark theme and the mini window
+work. It prints `SELF-TEST PASS` or `FAIL` plus a JSON report (25 checks) and exits 0 or 1.
 Options: `--self-test-out=<file>` (also write the JSON there), `--screenshot-dir=<dir>` (save PNGs and show the window).
-It needs internet access, and leaves its temp profile (`%TEMP%\sareea-selftest-<pid>`) for you to delete.
+It leaves its temp profile (`%TEMP%\sareea-selftest-<pid>`) for you to delete.
+
+`npm test` also starts the real app (`test/app-restart.test.ts`) and kills it, crashes its page and asks it to quit, where
+Electron and a screen are available. On Linux the tests that need `csc.exe` or a Windows pipe are skipped.
 
 ### Regenerating the README screenshots
 

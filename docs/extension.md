@@ -58,7 +58,7 @@ Consequences of holding no `tabs` or `activeTab`:
   site". Instead it lists the sites of your recent downloads (origins only, kept in memory for the browser
   session) with an **Allow sign-in cookies** button, and has a box to type a site. The right-click item asks on
   the spot for the site of the link you clicked.
-* No notification API: "Sareea DL not running" is shown as a red `!` badge and tooltip on the toolbar icon.
+* No notification API: "Sareea DL not running" is shown as a red `!` badge and tooltip on the toolbar icon. A file the app declined (a sign-in page, for example) changes only the tooltip.
 * No Alt-click bypass (that would need a content script). The popup has **Pause 5 min** instead.
 
 ### Cookies, step by step
@@ -93,7 +93,7 @@ Hand-over order, chosen so that a download is never lost:
 1. The extension holds the download at the file-name step (it does not call `suggest` yet).
 2. It sends `{type:"add", url, fileName, referrer, headers:{cookie?, userAgent}}` to the host.
 3. **Only after the app says yes** it cancels and erases the browser's download. If the host is missing, the app
-   cannot be started, or the app refuses (for example `duplicate`), it calls `suggest()` and the **same**
+   cannot be started, or the app refuses (it would get a sign-in page or another file), it calls `suggest()` and the **same**
    download simply continues in the browser, and the badge shows `!`. No restart, no loop. The browser's request
    was already sent when we intercept (that is how every extension that uses the downloads API works), so a
    server that hands out one-time links may see that first request.

@@ -82,8 +82,8 @@ const MAX_LIVE = 50;
 const MAX_SEGMENTS = 64;
 const UNDO_MS = 8000;
 const CHECK_MS = 20_000;
-/** The browser waits this long for our answer at most, so its own download is not held up. */
-const BRIDGE_CHECK_MS = 12_000;
+/** All checks of a link from the browser together. The host gives up after 20 s, and then the browser downloads the file itself. */
+const BRIDGE_MS = 15_000;
 const CLOCK_MS = 15_000;
 const IMAGES = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'tif', 'tiff', 'heic', 'avif', 'ico']);
 
@@ -764,11 +764,13 @@ export class AppController extends EventEmitter {
     const ref = req.referrer ?? req.pageUrl;
     if (ref) headers['Referer'] = ref;
 
+    const end = Date.now() + BRIDGE_MS;
+    const left = () => Math.max(1000, end - Date.now());
     const known = this.queue.findUnfinished(req.url);
     if (known && isLive(known.status)) return { ok: true }; // already on its way
     const again = known ?? this.findSameFile(req.fileName, req.totalBytes);
     if (again) {
-      const r = await this.openAsNext(again, req.url, headers, BRIDGE_CHECK_MS);
+      const r = await this.openAsNext(again, req.url, headers, left());
       if (r.ok && this.queue.get(again.id)) {
         await this.queue.renew(again.id, req.url, { headers, opened: r.opened });
         this.log.info(`download ${again.id.slice(0, 8)} goes on with a link from the browser`);
@@ -780,12 +782,12 @@ export class AppController extends EventEmitter {
 
     const expected: Expectation = { size: req.totalBytes, mime: req.mime, fileName: req.fileName };
     let url = req.url;
-    let r = await this.check(url, headers, expected, BRIDGE_CHECK_MS);
+    let r = await this.check(url, headers, expected, left());
     if (!r.ok && req.finalUrl && req.finalUrl !== url && r.error !== 'network') {
       const elsewhere = new URL(req.finalUrl).origin !== new URL(url).origin;
       url = req.finalUrl; // the way to the file was good for one use, its end may still work
       if (elsewhere) delete headers['Cookie']; // it belongs to the first server only
-      r = await this.check(url, headers, expected, BRIDGE_CHECK_MS / 2);
+      r = await this.check(url, headers, expected, left());
     }
     if (!r.ok) {
       this.log.info(`left to the browser: ${redactUrl(req.url)} (${r.error})`);

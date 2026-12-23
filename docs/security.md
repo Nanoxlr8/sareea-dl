@@ -33,7 +33,7 @@ validated surface between the page and the system, no secrets on disk, and no te
 
 * `contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`, `webSecurity: true`, no webviews,
   no remote module, DevTools disabled in the packaged app, no application menu, spellcheck off.
-* The only page is `app://sareea/index.html`, served from a custom scheme and not from `file://`. `app` is registered
+* The only pages are `app://sareea/index.html` and `app://sareea/mini.html`, served from a custom scheme and not from `file://`. `app` is registered
   (before the app is ready) as `standard` and `secure` only: no fetch API, no CORS, no service workers, no CSP bypass.
   `protocol.handle('app', ...)` in `main.ts` answers GET requests only, and maps them through
   `resolveAppRequest` (`src/app/app-scheme.ts`) to the files of one folder, `dist/renderer` (inside `app.asar` when
@@ -54,16 +54,16 @@ validated surface between the page and the system, no secrets on disk, and no te
 **IPC**
 
 * Channel names are string literals at every call site, never a map or a variable: `ipcRenderer.invoke('sareea:add', ...)`
-  in `src/main/preload.ts`, `ipcMain.handle('sareea:add', ...)` in `src/main/main.ts`, `webContents.send('sareea:ev:items', ...)`
-  for events. 21 request channels, one preload method and one handler each; 5 event channels. A static tool (or a
+  in `src/main/preload.ts`, `ipcMain.handle('sareea:add', ...)` in `src/main/ipc-handlers.ts`, `send('sareea:ev:items', ...)` in
+  `src/main/windows.ts` for events. 34 request channels, one preload method and one handler each; 8 event channels. A static tool (or a
   reader) can pair every call with its handler. `test/ipc-channels.test.ts` runs the bundled preload against a
   recording stand-in for `electron` and checks that each exposed method maps to exactly one literal channel, that the
   channels are exactly the handlers' channels, that every handler's first statement is the sender check and its
-  second step its own validator, that no other `ipcMain` entry point exists, and that the release bundle keeps all 21
+  second step its own validator, that no other `ipcMain` entry point exists, and that the release bundle keeps all 34
   handlers literal.
-* Every `ipcMain.handle` calls `rejectUntrusted` first: the sender must be the main window's top frame and its
-  URL must be exactly our own `app://sareea/index.html` (`isTrustedSender`: scheme, host and path; a `file:` URL, another
-  host, a port or credentials never match). Anything else is refused and logged.
+* Every `ipcMain.handle` calls `rejectUntrusted` first: the sender must be the top frame of one of our two
+  windows and its URL exactly that window's page, `app://sareea/index.html` or `app://sareea/mini.html` (`isTrustedSender`: scheme, host and path; a `file:` URL, another
+  host, a port or credentials never match). The mini window may use seven of the channels and gets no list. Anything else is refused and logged.
 * Every argument is validated for type, exact shape and range before it is used (`src/app/ipc.ts`,
   `src/app/settings.ts`): only `http(s)` links, connections 1 to 16, ids must be UUIDs, unknown fields
   are rejected.
@@ -83,6 +83,10 @@ validated surface between the page and the system, no secrets on disk, and no te
   through a redactor that drops query strings, credentials in URLs, cookie and authorization values.
 * Browser cookies from the bridge live in memory under a single-use random token for 10 minutes. The
   window never sees the value.
+* `logs\runs.log` has the start and end times of the app with fixed reasons, and for an unexpected error its class and the place
+  in our code, never its text. The proxy password is stored only encrypted by Windows and never returns to the page.
+* Two Windows tools are run besides the bridge clean-up, by absolute path and with fixed arguments: `schtasks.exe` for the
+  keep-alive task, and `powershell.exe` or `shutdown.exe` for "when finished", after a countdown.
 * Single-instance lock. Start with Windows is off by default and is applied only by the packaged app.
 
 **Bridge pipe**
