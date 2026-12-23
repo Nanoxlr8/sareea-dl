@@ -14,6 +14,7 @@ export const APP_SCHEME = 'app';
 export const APP_HOST = 'sareea';
 export const APP_ORIGIN = `${APP_SCHEME}://${APP_HOST}`;
 export const APP_INDEX_URL = `${APP_ORIGIN}/index.html`;
+export const APP_MINI_URL = `${APP_ORIGIN}/mini.html`;
 
 /** What the handler will serve, by extension. Anything else is refused even if the file exists. */
 const MIME: Record<string, string> = {
