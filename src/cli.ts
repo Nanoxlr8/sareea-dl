@@ -1,6 +1,7 @@
 import { parseArgs } from 'node:util';
 import { Download } from './download.ts';
-import type { ProgressInfo } from './download.ts';
+import type { DoneInfo, ProgressInfo, WarningInfo } from './download.ts';
+import type { WarningCode } from './errors.ts';
 import { formatBytes, formatEta, formatSpeed, parseSize } from './format.ts';
 import { Limiter } from './throttle.ts';
 
@@ -78,7 +79,7 @@ try {
     connections,
     fileName: args.values.name as string | undefined,
     headers,
-    limiter,
+    limiters: limiter && [limiter],
     expectedSha256: args.values.sha256 as string | undefined,
   });
 } catch (e) {
@@ -103,15 +104,22 @@ function show(text: string, final = false): void {
   }
 }
 
+const NOTES: Record<WarningCode, string> = {
+  'single-connection': 'this server cannot continue a download: one connection, and a pause starts over',
+  'fewer-connections': 'the server allows fewer connections than asked for',
+  'part-invalid': 'the saved progress did not fit the partial file: that part is fetched again',
+};
+
 download.on('state', (s) => {
-  if (s === 'probing') console.log('Probing...');
-  if (s === 'verifying') console.log('\nVerifying...');
+  if (s === 'probing') console.log('Connecting...');
+  if (s === 'waiting' && download.waiting) console.log(`\nWaiting (${download.waiting.message}); trying again by itself`);
+  if (s === 'verifying' && args.values.sha256) console.log('\nVerifying...');
 });
-download.on('warning', (w: { message: string }) => console.log(`\nNote: ${w.message}`));
+download.on('warning', (w: WarningInfo) => console.log(`\nNote: ${NOTES[w.code]}`));
 download.on('progress', (p: ProgressInfo) => show(line(p)));
-download.on('done', (d: { path: string; sha256: string }) => {
+download.on('done', (d: DoneInfo) => {
   console.log(`Saved: ${d.path}`);
-  console.log(`SHA-256: ${d.sha256}`);
+  if (d.sha256) console.log(`SHA-256: ${d.sha256}`);
 });
 download.on('error', (e: Error) => console.error(`\nError: ${e.message}`));
 

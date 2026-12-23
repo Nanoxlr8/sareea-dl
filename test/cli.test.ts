@@ -34,7 +34,7 @@ describe('cli', () => {
     servers.push(server);
     const dir = tmpDir();
     dirs.push(dir);
-    const r = await runCli([`${server.url}/cli.bin`, '-o', dir, '-c', '4', '--limit', '8M']);
+    const r = await runCli([`${server.url}/cli.bin`, '-o', dir, '-c', '4', '--limit', '8M', '--sha256', sha256(data)]);
     assert.equal(r.code, 0, r.err + r.out);
     assert.match(r.out, /Saved: /);
     assert.ok(r.out.includes(sha256(data)));

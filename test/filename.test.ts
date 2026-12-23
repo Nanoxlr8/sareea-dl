@@ -2,7 +2,7 @@ import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileNameFromUrl, parseContentDisposition, sanitizeFileName, uniqueName } from '../src/filename.ts';
+import { fileNameFromUrl, parseContentDisposition, promisesFile, sanitizeFileName, suggestFileName, uniqueName } from '../src/filename.ts';
 import { rmDir, tmpDir } from './helpers.ts';
 
 describe('sanitizeFileName', () => {
@@ -153,5 +153,52 @@ describe('fileNameFromUrl', () => {
     assert.equal(fileNameFromUrl('https://example.com/'), null);
     assert.equal(fileNameFromUrl('not a url'), null);
     assert.equal(fileNameFromUrl(`https://example.com/${encodeURIComponent('ملف.pdf')}`), 'ملف.pdf');
+  });
+});
+
+describe('names from older and stranger servers', () => {
+  const latin1 = (bytes: number[]) => Buffer.from(bytes).toString('latin1');
+
+  it('windows-1256, raw and declared', () => {
+    const file = [0xe3, 0xe1, 0xdd]; // the Arabic word for "file"
+    assert.equal(parseContentDisposition(`attachment; filename="${latin1(file)}.pdf"`), 'ملف.pdf');
+    assert.equal(parseContentDisposition("attachment; filename*=windows-1256''%E3%E1%DD.pdf"), 'ملف.pdf');
+  });
+
+  it('leaves Western European names alone', () => {
+    assert.equal(parseContentDisposition(`attachment; filename="${latin1([0x52, 0xe9, 0x73, 0x75, 0x6d, 0xe9])}.pdf"`), 'Résumé.pdf');
+  });
+
+  it('RFC 2047 words', () => {
+    const b64 = Buffer.from('ملف.pdf').toString('base64');
+    assert.equal(parseContentDisposition(`attachment; filename="=?UTF-8?B?${b64}?="`), 'ملف.pdf');
+    assert.equal(parseContentDisposition('attachment; filename="=?iso-8859-1?Q?caf=E9_menu.pdf?="'), 'café menu.pdf');
+  });
+
+  it('two long names that differ only at the end stay different, within 230 bytes', () => {
+    const base = 'محاضرة طويلة جدا '.repeat(20);
+    const [a, b] = [sanitizeFileName(`${base}1.mp4`), sanitizeFileName(`${base}2.mp4`)];
+    assert.notEqual(a, b);
+    for (const n of [a, b]) {
+      assert.ok(Buffer.byteLength(n) <= 230);
+      assert.ok(n.endsWith('.mp4'));
+    }
+  });
+
+  it('an ending from the type, a name from the query', () => {
+    const name = (url: string, mime: string | null, disposition?: string) => suggestFileName({ url, finalUrl: url, mime, disposition });
+    assert.equal(name('https://x.com/get/12345', 'application/pdf'), '12345.pdf');
+    assert.equal(name('https://x.com/download.php?file=lecture.pdf', 'application/pdf'), 'lecture.pdf');
+    assert.equal(name('https://x.com/download.php?id=7', 'application/zip'), 'download.zip');
+    assert.equal(name('https://x.com/a.zip', 'application/octet-stream'), 'a.zip');
+    assert.equal(name('https://x.com/a.docx', 'application/zip'), 'a.docx');
+    assert.equal(name(`https://s3.example.com/9f3?response-content-disposition=${encodeURIComponent('attachment; filename="real name.mkv"')}`, null), 'real name.mkv');
+    assert.equal(name('https://x.com/', 'text/html'), 'download.html');
+    assert.equal(name('https://x.com/x', 'application/pdf', 'attachment; filename="../../evil.exe"'), 'evil.exe');
+  });
+
+  it('knows which names promise a file', () => {
+    for (const n of ['a.pdf', 'b.tar.gz', 'movie.mkv']) assert.ok(promisesFile(n), n);
+    for (const n of ['12345', 'download.php', 'index.html', 'v1.5', null]) assert.ok(!promisesFile(n), String(n));
   });
 });

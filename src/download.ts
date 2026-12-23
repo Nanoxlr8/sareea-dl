@@ -8,6 +8,7 @@ import type { ErrorCode, WarningCode } from './errors.ts';
 import { diskError, DownloadError, httpGet, HttpStatusError, mergeHeaders, parseHttpUrl, parseRetryAfter, problemOf, splitCredentials, TransientError } from './http.ts';
 import type { Problem } from './http.ts';
 import { isHtmlMime, numberedName, promisesFile, sanitizeFileName, uniqueName } from './filename.ts';
+import { LOCK_CODES, patiently } from './files.ts';
 import { sha256File } from './hash.ts';
 import { HostLimits } from './hosts.ts';
 import { describeResponse, mismatchOf, openFirst } from './probe.ts';
@@ -133,24 +134,6 @@ function withRenameLock<T>(fn: () => Promise<T>): Promise<T> {
   return run;
 }
 
-function toError(e: unknown): Error {
-  return e instanceof Error ? e : new Error(String(e));
-}
-
-const LOCK_CODES = new Set(['EBUSY', 'EPERM', 'EACCES']);
-
-/** Virus scanners briefly lock freshly written files: try again for a moment before believing the error. */
-async function patiently<T>(fn: () => Promise<T>, tries = 10): Promise<T> {
-  for (let i = 1; ; i++) {
-    try {
-      return await fn();
-    } catch (e) {
-      if (i >= tries || !LOCK_CODES.has((e as NodeJS.ErrnoException).code ?? '')) throw e;
-      await new Promise((r) => setTimeout(r, 40 * i));
-    }
-  }
-}
-
 export const sidecarPathOf = (partPath: string): string => partPath.replace(/\.part$/, '') + '.sareea.json';
 
 async function readSidecar(file: string): Promise<SidecarRead> {
@@ -255,6 +238,7 @@ export class Download extends EventEmitter {
   private readonly _comparing = new Map<string, Promise<void>>();
   /** The disk already holds data from another run or link that this server has not vouched for yet. */
   private _unproven = false;
+  private _randomTags = false;
   private _ranges: 'yes' | 'maybe' | 'no' = 'no';
   private _encoded = false;
   /** Where redirects ended last time, to save the detour for every piece. */
@@ -507,6 +491,7 @@ export class Download extends EventEmitter {
       throw new DownloadError(p.code, p.message);
     }
     const ms = this._backoff(this._failures, p.retryAfterMs);
+    if (this._failures === 1 && p.retryAfterMs === null) return this._sleep(ms); // a hiccup is not worth telling
     this.waiting = { code: p.code, message: p.message, retryAt: Date.now() + ms };
     this.speed = 0;
     this._setState('waiting');
@@ -523,9 +508,10 @@ export class Download extends EventEmitter {
       throw diskError(e);
     }
     let saved: Sidecar | null = null;
-    if (this.opts.partPath) {
-      this._claimPart(this.opts.partPath);
-      const sc = await readSidecar(sidecarPathOf(this.opts.partPath));
+    const known = this._partPath ?? this.opts.partPath;
+    if (known) {
+      this._claimPart(known);
+      const sc = await readSidecar(sidecarPathOf(known));
       if (sc.kind === 'ok') saved = sc.data;
     } else if (this.opts.fileName) {
       saved = await this._findPart(sanitizeFileName(this.opts.fileName));
@@ -565,10 +551,9 @@ export class Download extends EventEmitter {
   }
 
   private _claimPart(part: string): void {
-    if (this._partPath === part) return;
     if (activeParts.has(part)) throw new DownloadError('fileLocked', 'Another download is writing this file');
-    if (this._partPath) activeParts.delete(this._partPath);
     activeParts.add(part);
+    if (this._partPath === part) return; // continued after a pause
     this._partPath = part;
     this.emit('part', part);
   }
@@ -668,7 +653,7 @@ export class Download extends EventEmitter {
     try {
       const onDisk = await sizeOnDisk(part);
       if (onDisk === null) await this._checkSpace(this._size);
-      this._fh = await patiently(() => fs.promises.open(part, onDisk === null ? 'w' : 'r+'));
+      this._fh = await patiently(() => fs.promises.open(part, onDisk === null ? 'w+' : 'r+'));
       if (this._size !== null && onDisk !== this._size) await this._fh.truncate(this._size); // reserve the space
     } catch (e) {
       first.res.body.destroy();
@@ -789,9 +774,14 @@ export class Download extends EventEmitter {
     }
     const idle = new Promise<void>((r) => (this._idle = r));
     const segment = this._segments.find((s) => remaining(s) > 0 && s.pos === first.from) ?? null;
-    if (segment && this._ranges !== 'no') takeNext(this._segments, { has: (s) => s !== segment }, this._pieceSize(null));
+    if (segment && this._ranges !== 'no') {
+      // Until the server has proven that it can send a part, the first connection may have to read everything: keep the
+      // test piece well ahead of it.
+      const piece = this._ranges === 'maybe' ? Math.min(PIECE_MAX, Math.ceil(remaining(segment) / 2)) : this._pieceSize(null);
+      takeNext(this._segments, { has: (s) => s !== segment }, piece);
+    }
     this._spawn(segment, first);
-    if (this._ranges === 'yes') this._grow();
+    this._grow();
     await idle;
   }
 
@@ -820,8 +810,7 @@ export class Download extends EventEmitter {
   private _grow(): void {
     if (this._ranges === 'no' || this._abort.signal.aborted || this.state !== 'downloading') return;
     if (this._ranges === 'maybe' && this._conns.size > 1) return; // one test connection until ranges are proven
-    const wanted = Math.min(32, Math.max(1, Math.floor(this.opts.connections ?? 8)));
-    while (this._conns.size < this.hosts.allowed(this.host, this._conns.size, wanted)) {
+    while (this._conns.size < this._allowed()) {
       const segment = this._claim(null);
       if (!segment) return;
       this._spawn(segment, null);
@@ -829,12 +818,16 @@ export class Download extends EventEmitter {
     }
   }
 
+  private _allowed(): number {
+    return this.hosts.allowed(this.host, this._conns.size, Math.min(32, Math.max(1, Math.floor(this.opts.connections ?? 8))));
+  }
+
   /** Big enough to be worth a request, small enough to stay near the front of the file and to share the rest fairly. */
   private _pieceSize(c: Conn | null): number {
     const bySpeed = Math.min(PIECE_MAX, Math.max(PIECE_MIN, (c?.speed ?? this._averageSpeed() ?? 0) * PIECE_SECONDS));
     let open = 0;
     for (const s of this._segments) if (!this._busy.has(s)) open += remaining(s);
-    const share = open / Math.max(1, Math.floor(this.opts.connections ?? 8));
+    const share = open / this._allowed();
     return Math.max(this.minSegmentSize, Math.min(bySpeed, Math.ceil(share)));
   }
 
@@ -898,6 +891,8 @@ export class Download extends EventEmitter {
         if (this._abort.signal.aborted) return;
         if (remaining(c.segment) === 0) continue; // another connection took the rest over
         if (e instanceof WholeReply && this._ranges !== 'yes') {
+          this._busy.delete(c.segment); // the first connection reads on into it
+          c.segment = null;
           this._loseRanges();
           return;
         }
@@ -1003,8 +998,8 @@ export class Download extends EventEmitter {
     this.stats.requests++;
     const target = this._direct ?? { url: this.url, headers: this.headers };
     const from = segment.pos;
-    const range = this._ranges === 'no' ? {} : { range: `bytes=${from}-${segment.end}` };
-    const res = await httpGet(target.url, { headers: { ...target.headers, ...range }, signal });
+    const headers = this._ranges === 'no' ? target.headers : { ...target.headers, range: `bytes=${from}-${segment.end}` };
+    const res = await httpGet(target.url, { headers, signal });
     try {
       if (res.status === 416) throw new DownloadError('changed', 'The server says the file is shorter than before');
       if (res.status !== 200 && res.status !== 206) throw new HttpStatusError(res.status, this.url, parseRetryAfter(res.headers['retry-after']));
@@ -1014,8 +1009,11 @@ export class Download extends EventEmitter {
       if (this._ranges !== 'no' && res.status === 200 && from > 0) throw new WholeReply();
       if (o.from !== from) throw new TransientError('The server sent another part of the file than the one asked for');
       if (o.info.size !== null && this._size !== null && o.info.size !== this._size) throw new DownloadError('changed', 'The file size on the server changed');
-      if (res.status === 206) this._ranges = 'yes';
       this._setDirect(o);
+      if (res.status === 206 && this._ranges === 'maybe') {
+        this._ranges = 'yes';
+        this._grow();
+      }
       return o;
     } catch (e) {
       res.body.destroy();
@@ -1031,7 +1029,7 @@ export class Download extends EventEmitter {
    */
   private async _sameFile(o: OpenedResponse, signal: AbortSignal): Promise<void> {
     const tag = strongTag(o.info.etag);
-    const newTag = tag !== null && this._versions.size > 0 && !this._versions.has(tag);
+    const newTag = !this._randomTags && tag !== null && this._versions.size > 0 && !this._versions.has(tag);
     if (!newTag && !this._unproven) {
       if (tag !== null) this._versions.add(tag);
       return;
@@ -1051,29 +1049,56 @@ export class Download extends EventEmitter {
     if (tag !== null) this._versions.add(tag);
   }
 
+  /** The end of the longest stretch that is surely on disk. */
+  private _written(): { from: number; to: number } | null {
+    let best: { from: number; to: number } | null = null;
+    let longest = 4 * KiB - 1;
+    for (const s of this._segments) {
+      const done = s.pos - (this._inflight.get(s) ?? 0);
+      if (done - s.start <= longest) continue;
+      longest = done - s.start;
+      best = { from: Math.max(s.start, done - COMPARE_BYTES), to: done - 1 };
+    }
+    return best;
+  }
+
   private async _compare(tag: string | null, signal: AbortSignal): Promise<void> {
-    let known: { from: number; to: number } | null = null;
+    let known = this._written();
     for (let i = 0; i < 50 && !known && !signal.aborted; i++) {
-      for (const s of this._segments) {
-        const done = s.pos - (this._inflight.get(s) ?? 0);
-        if (done - s.start >= 4 * KiB && (!known || done - s.start > known.to - known.from + 1)) known = { from: Math.max(s.start, done - COMPARE_BYTES), to: done - 1 };
-      }
-      if (!known) await this._sleep(100);
+      await this._sleep(100);
+      known = this._written();
     }
     if (!known) return; // next to nothing on disk that could be wrong
     const length = known.to - known.from + 1;
-    for (let i = 0; i < 6; i++) {
+    const seen = new Set<string | null>([tag]);
+    for (let i = 1; ; i++) {
       this.stats.requests++;
       const res = await httpGet(this.url, { headers: { ...this.headers, range: `bytes=${known.from}-${known.to}` }, signal });
-      if (res.status !== 206 || (tag !== null && strongTag(res.headers.etag ?? null) !== tag)) {
-        res.body.destroy(); // another member of the server farm answered: ask again
-        continue;
+      if (res.status !== 206) {
+        res.body.destroy();
+        if (res.status !== 200) throw new HttpStatusError(res.status, this.url, parseRetryAfter(res.headers['retry-after']));
+        throw new TransientError('The server does not repeat a part of the file to check it');
+      }
+      const theirs = strongTag(res.headers.etag ?? null);
+      if (theirs !== tag) {
+        seen.add(theirs);
+        this._randomTags = seen.size > 4 && seen.size === i + 1; // a new one every time: they mean nothing here
+        if (!this._randomTags) {
+          res.body.destroy(); // another member of the server farm answered: ask again
+          if (i >= 8) throw new TransientError('The server keeps answering with different versions of the file');
+          continue;
+        }
       }
       const got: Buffer[] = [];
       for await (const chunk of res.body) got.push(chunk as Buffer);
       const remote = Buffer.concat(got);
+      if (remote.length !== length) throw new TransientError('Connection closed before the piece was complete');
       const local = Buffer.alloc(length);
-      await (this._fh as FileHandle).read(local, 0, length, known.from);
+      try {
+        await (this._fh as FileHandle).read(local, 0, length, known.from);
+      } catch (e) {
+        throw diskError(e);
+      }
       if (!remote.equals(local)) throw new DownloadError('changed', 'The file on the server is not the one this download started with');
       return;
     }
@@ -1102,7 +1127,7 @@ export class Download extends EventEmitter {
         const room = segment.end - segment.pos + 1;
         if (room <= 0) {
           if (o.to !== null && o.to <= segment.end) return;
-          if (this._ranges === 'no' || !growInto(this._segments, segment, this._busy, this._ranges === 'yes' ? this._pieceSize(c) : UNKNOWN_END / 2)) return;
+          if (!growInto(this._segments, segment, this._busy, this._ranges === 'yes' ? this._pieceSize(c) : UNKNOWN_END / 2)) return;
           continue;
         }
         const buf = off === 0 && chunk.length <= room ? chunk : chunk.subarray(off, off + room);
