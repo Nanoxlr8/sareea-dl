@@ -1024,44 +1024,6 @@ body.compact .acts .btn .l {
   white-space: normal;
 }
 
-.fold > summary {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  width: max-content;
-  margin-inline-start: -4px;
-  padding: 3px 8px 3px 4px;
-  border-radius: var(--r-s);
-  color: var(--text-2);
-  font-size: 12.5px;
-  font-weight: 600;
-  list-style: none;
-}
-
-.fold > summary:hover {
-  background: var(--hover);
-}
-
-.fold > summary svg {
-  rotate: -90deg;
-  transition: rotate var(--fast);
-}
-
-:root[dir='rtl'] .fold > summary svg {
-  rotate: 90deg;
-}
-
-.fold[open] > summary svg,
-:root[dir='rtl'] .fold[open] > summary svg {
-  rotate: 0deg;
-}
-
-.fold > div {
-  display: grid;
-  gap: 14px;
-  padding-top: 12px;
-}
-
 .d-row {
   display: flex;
   align-items: center;

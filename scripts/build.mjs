@@ -15,7 +15,7 @@ import { buildHost } from './build-host.mjs';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const at = (...p) => path.join(root, ...p);
 
-/** The browser extension: two bundled scripts plus the static files. Output: dist/extension (loadable as-is). */
+/** The browser extension: two bundled scripts, the popup's style (it uses the app's tokens and controls) and the static files. Output: dist/extension (loadable as-is). */
 export async function buildExtension(outDir = at('dist')) {
   const out = path.join(outDir, 'extension');
   fs.rmSync(out, { recursive: true, force: true });
@@ -24,13 +24,13 @@ export async function buildExtension(outDir = at('dist')) {
     bundle: true,
     platform: 'browser',
     format: 'iife',
-    target: 'chrome110',
+    target: 'chrome123',
     legalComments: 'none',
     logLevel: 'warning',
   };
   await build({ ...common, entryPoints: [at('src/extension/background.ts')], outfile: path.join(out, 'background.js') });
-  await build({ ...common, entryPoints: [at('src/extension/popup.ts')], outfile: path.join(out, 'popup.js') });
-  for (const f of ['manifest.json', 'popup.html', 'popup.css']) fs.copyFileSync(at('extension', f), path.join(out, f));
+  await build({ ...common, entryPoints: [at('src/extension/popup.ts'), at('extension/popup.css')], outdir: out, entryNames: '[name]' });
+  for (const f of ['manifest.json', 'popup.html']) fs.copyFileSync(at('extension', f), path.join(out, f));
   fs.cpSync(at('extension', 'icons'), path.join(out, 'icons'), { recursive: true });
 }
 
