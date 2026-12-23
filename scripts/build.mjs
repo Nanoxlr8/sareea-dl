@@ -39,6 +39,23 @@ export const FLAVOURS = {
   test: { dir: 'dist-test', hooks: true },
 };
 
+/** The pages of the two windows: app.js and mini.js, one styles.css for both. `hooks` adds the ?mock data (test flavour only). */
+export async function buildRenderer(outDir, hooks) {
+  await build({
+    entryPoints: { app: at('src/renderer/main.ts'), mini: at('src/renderer/mini.ts'), styles: at('src/renderer/styles.css') },
+    outdir: outDir,
+    bundle: true,
+    platform: 'browser',
+    format: 'iife',
+    target: 'chrome130',
+    legalComments: 'none',
+    logLevel: 'warning',
+    define: { __SAREEA_TEST_HOOKS__: String(hooks) },
+    minifySyntax: !hooks,
+  });
+  for (const f of ['index.html', 'mini.html']) fs.copyFileSync(at('src/renderer', f), path.join(outDir, f));
+}
+
 /** The app itself (main, preload, renderer) into `outDir`, for one flavour. esbuild only, no host, no extension. */
 export async function buildApp({ flavour = 'release', outDir } = {}) {
   const f = FLAVOURS[flavour];
@@ -63,18 +80,7 @@ export async function buildApp({ flavour = 'release', outDir } = {}) {
 
   await build({ ...node, entryPoints: [at('src/main/main.ts')], outfile: path.join(dir, 'main.cjs'), loader: { '.png': 'binary' } });
   await build({ ...node, entryPoints: [at('src/main/preload.ts')], outfile: path.join(dir, 'preload.cjs') });
-  await build({
-    entryPoints: [at('src/renderer/main.ts')],
-    outfile: path.join(dir, 'renderer', 'app.js'),
-    bundle: true,
-    platform: 'browser',
-    format: 'iife',
-    target: 'chrome130',
-    legalComments: 'none',
-    logLevel: 'warning',
-  });
-  fs.copyFileSync(at('src/renderer/index.html'), path.join(dir, 'renderer', 'index.html'));
-  fs.copyFileSync(at('src/renderer/styles.css'), path.join(dir, 'renderer', 'styles.css'));
+  await buildRenderer(path.join(dir, 'renderer'), f.hooks);
   return dir;
 }
 

@@ -1,0 +1,75 @@
+/* The mini window: 320 x 84, always on top. The whole face drags the window; only the buttons do not. */
+body.mini {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 8px;
+  align-items: center;
+  padding-block: 10px;
+  padding-inline: 16px 8px;
+  background: var(--raised);
+  app-region: drag;
+}
+
+body.mini button {
+  app-region: no-drag;
+}
+
+.m-main {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.m-top,
+.m-sub {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  min-width: 0;
+}
+
+#miniName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#miniPct {
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+#miniSpeed {
+  color: var(--accent-text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+#miniLeft {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.m-btns {
+  display: grid;
+  grid-auto-flow: column;
+}
+
+.m-btns .ib {
+  width: 30px;
+  height: 30px;
+}
+
+@media (forced-colors: active) {
+  body.mini {
+    border: 1px solid CanvasText;
+  }
+}
