@@ -521,12 +521,13 @@ body.keyboard #list:focus .it.cur .card {
   text-overflow: ellipsis;
 }
 
-.meta .b {
-  flex-shrink: 10;
+/* the site gives way first; the numbers stay whole */
+.meta > :not(.x) {
+  flex-shrink: 0;
 }
 
-.meta .x {
-  flex-shrink: 1000;
+body.compact .meta .b {
+  flex-shrink: 1;
 }
 
 /* the site reads left to right in Arabic too, so a long one loses its end, not its start */

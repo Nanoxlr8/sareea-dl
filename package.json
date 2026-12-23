@@ -24,7 +24,8 @@
     "build:host": "node scripts/build-host.mjs",
     "e2e:extension": "node scripts/e2e-extension.mjs",
     "extension:key": "node scripts/make-extension-key.mjs",
-    "icon": "node scripts/make-icon.mjs"
+    "icon": "node scripts/make-icon.mjs",
+    "screenshots": "node scripts/screenshots.mjs"
   },
   "license": "UNLICENSED",
   "devDependencies": {

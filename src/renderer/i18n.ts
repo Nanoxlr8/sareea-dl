@@ -39,7 +39,8 @@ export function progressText(done: number, total: number | null): string {
   return t('fact.of', { a: unit === b.split(' ')[1] ? number : a, b });
 }
 export const limitText = (kib: number): string => (kib > 0 ? sizeText(kib * 1024) + (lang === 'ar' ? '/ث' : '/s') : t('limit.none'));
-export const percentText = (it: ViewItem, digits = 0): string => percent(it.downloaded, it.size).toFixed(digits) + '%';
+/** Never rounded up: 99.96% is not done. */
+export const percentText = (it: ViewItem, digits = 0): string => `${(Math.floor(percent(it.downloaded, it.size) * 10 ** digits) / 10 ** digits).toFixed(digits)}%`;
 
 const DAY = 86_400_000;
 export function startOfToday(): number {

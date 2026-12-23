@@ -9,7 +9,7 @@ const en = {
   unreachable: 'Could not reach Sareea DL',
   open: 'Open',
   capture: 'Send downloads to Sareea DL',
-  captureHint: 'Off: the browser downloads itself',
+  captureHint: 'Off: the browser keeps them',
   pauseTitle: 'Take a short break',
   pauseHint: 'Leave it to the browser',
   pause: 'Pause 5 min',

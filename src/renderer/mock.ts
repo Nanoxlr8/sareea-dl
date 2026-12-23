@@ -2,13 +2,15 @@
  * A stand-in for the main process, so the page runs in a plain browser: index.html?mock. TEST FLAVOUR ONLY: api.ts reaches it
  * through __SAREEA_TEST_HOOKS__, and the release bundle does not contain it (test/ui-bundle.test.ts).
  *
- * Options in the address: lang=ar, theme=dark, compact, empty, details, integration, rows=5000, active=10, still (nothing moves).
+ * Options in the address: lang=ar, theme=dark, compact, empty, details, integration, rows=5000, active=10, still (nothing moves),
+ * hold (speeds move, amounts stay: for pictures).
  * window.sareeaMock lets a test look at the calls the page made and push events into it.
  */
 import type { AddManyResult, AddPrefill, AppStatus, Countdown, DetailView, ErrorCode, ItemsBatch, RefusalCode, SareeaApi, ToastMessage, ViewItem } from '../app/api.ts';
 import { categoryOf, subfolderFor } from '../app/categories.ts';
 import type { Settings } from '../app/settings.ts';
 import { nameFromUrl } from './dom.ts';
+import { forgetColors } from './graph.ts';
 
 export interface MockHandle {
   calls: { method: string; arg: unknown }[];
@@ -17,6 +19,7 @@ export interface MockHandle {
   prefill(p: Partial<AddPrefill> & { url: string }): void;
   toast(m: ToastMessage): void;
   countdown(c: Countdown | null): void;
+  set(patch: Partial<Settings>): Promise<unknown>;
   status(patch: Partial<AppStatus>): void;
 }
 
@@ -34,8 +37,11 @@ const HOUR = 3_600_000;
 type Seed = [name: string, size: number, host: string, hoursAgo: number, patch?: Partial<ViewItem>];
 const failed = (errorCode: ErrorCode, error: string, share: number): Partial<ViewItem> => ({ status: 'error', errorCode, error, downloaded: share });
 
-/** Names are ordinary and invented; hosts are reserved example domains. */
-const SEEDS: Seed[] = [
+/**
+ * Names are ordinary and invented; hosts are reserved example domains. A function, like everything here: a table that runs code
+ * when the file loads would stay in the release bundle.
+ */
+const seeds = (): Seed[] => [
   ['Blender-4.6-windows-x64.msi', 412 * MB, 'mirror.blender.example', 0.02, { status: 'downloading', downloaded: 0.62, speed: 9.4 * MB }],
   ['course-week-07-1080p.mp4', 1.84 * GB, 'media.academy.example', 0.05, { status: 'downloading', downloaded: 0.31, speed: 14.2 * MB }],
   ['linux-6.18.tar.xz', 148 * MB, 'cdn.kernel.example', 0.08, { status: 'downloading', downloaded: 0.86, speed: 2.7 * MB }],
@@ -132,7 +138,7 @@ export function createMockApi(): SareeaApi {
   const q = new URLSearchParams(location.search);
   const rows = Number(q.get('rows') ?? 0);
   const active = Number(q.get('active') ?? 10);
-  const list = q.has('empty') ? [] : rows > 0 ? manyItems(rows, active) : SEEDS.map((s, i) => makeItem(i, s));
+  const list = q.has('empty') ? [] : rows > 0 ? manyItems(rows, active) : seeds().map((s, i) => makeItem(i, s));
   const items = new Map(list.map((it) => [it.id, it]));
   let settings = mockSettings(q);
   let extra: Partial<AppStatus> = {};
@@ -206,6 +212,7 @@ export function createMockApi(): SareeaApi {
   const wave = (i: number, at: number): number => 1 + 0.18 * Math.sin(at / 3 + i) + 0.1 * Math.sin(at / 1.3 + i * 2);
   for (const it of list) if (it.status === 'downloading') speeds.set(it.id, Array.from({ length: 90 }, (_, k) => it.speed * wave(it.order, k) * Math.min(1, 0.3 + k / 14)));
   let beat = 90;
+  const hold = q.has('hold');
   if (!q.has('still')) {
     window.setInterval(() => {
       beat += 0.2;
@@ -215,7 +222,7 @@ export function createMockApi(): SareeaApi {
         const base = speeds.get(it.id)?.[60] ?? 4 * MB;
         const speed = base * wave(i, beat);
         const size = it.size ?? 1;
-        const next = rows > 0 ? (it.downloaded + 9e6) % size : Math.min(size, it.downloaded + speed / 5);
+        const next = hold ? it.downloaded : rows > 0 ? (it.downloaded + 9e6) % size : Math.min(size, it.downloaded + speed / 5);
         if (next >= size) return { ...it, status: 'done' as const, downloaded: size, speed: 0, eta: null, path: `${it.dir}\\${it.name}`, finishedAt: new Date().toISOString() };
         const history = speeds.get(it.id) ?? [];
         history.push(speed);
@@ -311,7 +318,11 @@ export function createMockApi(): SareeaApi {
     cancelCountdown: ok,
     setSettings: async (patch) => {
       settings = { ...settings, ...patch };
-      if (patch.theme) document.documentElement.style.colorScheme = patch.theme === 'system' ? '' : patch.theme;
+      if (patch.theme) {
+        // the app changes the theme of the window, and the page hears it from the browser
+        document.documentElement.style.colorScheme = patch.theme === 'system' ? '' : patch.theme;
+        forgetColors();
+      }
       emit(hub.settings, settings);
       emit(hub.status, status());
       return { ok: true, settings };
@@ -356,6 +367,7 @@ export function createMockApi(): SareeaApi {
     prefill: (p) => emit(hub.showAdd, { fileName: null, size: null, mime: null, bridgeToken: null, hasCookie: false, source: 'bridge', ...p }),
     toast: (m) => emit(hub.toast, m),
     countdown: (c) => emit(hub.countdown, c),
+    set: (patch) => api.setSettings(patch),
     status: (patch) => {
       extra = { ...extra, ...patch };
       emit(hub.status, status());

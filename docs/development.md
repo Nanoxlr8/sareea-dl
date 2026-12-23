@@ -59,21 +59,22 @@ It needs internet access, and leaves its temp profile (`%TEMP%\sareea-selftest-<
 
 ### Regenerating the README screenshots
 
-The pictures in [images](images) come from the test flavour only (the release build does not contain this code).
-`--self-test-showcase=<dir>` stages six downloads from public servers (three finished, one running under a 2 MB/s
-limit, one paused, one queued), opens the detail panel, the Add dialog, the context menu and Settings, switches theme and
-language, and saves PNGs at a fixed 1.5x scale into `<dir>` (`src/main/showcase.ts`). It keeps its data in
-`SAREEA_DL_TEST_DIR` (or a throw-away temp folder), never in the real profile, and exits when done. Use a neutral
-folder so no personal path shows up in the pictures:
+```
+npm run screenshots
+```
 
-```
-npm run package:test
-set SAREEA_DL_TEST_DIR=C:\Users\Public\Sareea-demo
-"out-test\Sareea DL-win32-x64\Sareea DL.exe" --self-test-showcase=C:\Users\Public\Sareea-demo\shots
-```
+This builds the page in the test flavour, opens it on its built-in sample data (`index.html?mock`) in a headless Chrome or
+Edge, and saves the scenes of `src/main/showcase.ts` into [images](images). It needs no network and nothing of this PC can show
+up. It takes about a minute and a half, because the speed graph covers a minute. `--self-test-showcase=<dir>` in the packaged
+test flavour (`npm run package:test`) takes the same scenes in the real window, with the fonts of Windows.
 
 The extension popup picture comes from the end-to-end run: set `E2E_SHOTS=<folder>` before `npm run e2e:extension` and it
-writes `popup.png` (temporary browser profile, nothing of the real browser is touched). Delete the demo folder afterwards.
+writes `popup.png` (temporary browser profile, nothing of the real browser is touched).
+
+### Working on the interface
+
+`src/renderer` runs in any Chromium browser without the app: build the test flavour, serve `dist-test/renderer` and open
+`index.html?mock`. The options (language, theme, 5000 rows, empty list and so on) are listed at the top of `src/renderer/mock.ts`.
 
 ## Release artifacts (portable zip and installer)
 
