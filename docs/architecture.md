@@ -35,10 +35,16 @@ src/
     preload.ts    contextBridge API, literal IPC channels
     logger.ts     redacting daily log files
     selftest.ts   the --self-test run (test flavour only)
-    showcase.ts   the --self-test-showcase run that stages downloads and saves the README screenshots (test flavour only)
-  renderer/     the sandboxed page: index.html, styles.css, main.ts (UI), detail.ts (panel), icons.ts
+    showcase.ts   the scenes of the README pictures, and the --self-test-showcase run that takes them in the real window (test flavour only)
+  renderer/     the sandboxed pages: index.html with main.ts, mini.html with mini.ts (the mini window)
+    store.ts, search.ts, state.ts   the list model (views, sort, groups, selection), the search words, the paint loop
+    vlist.ts, rows.ts, list.ts      the list: only the rows in sight exist and they move with transforms
+    sidebar.ts, details.ts, add.ts, settings.ts, palette.ts, dialogs.ts, menu.ts, toasts.ts   one file per surface
+    actions.ts, api.ts, i18n.ts, dom.ts, icons.ts, graph.ts, widgets.ts   what they share
+    tokens.css    colours, sizes and motion, light and dark; controls.css, app.css, surfaces.css and mini.css use only these
+    mock.ts       sample data for index.html?mock (test flavour only, not in the release bundle)
   extension/    browser extension logic (bundled by esbuild, unit tested): capture.ts (decision rules, settings),
-                cookies.ts (per-site gating), flow.ts (hand-over and right-click behaviour, browser APIs injected),
+                cookies.ts (per-site gating), strings.ts (popup words, English and Arabic), flow.ts (hand-over and right-click behaviour, browser APIs injected),
                 native.ts (messages to the host), background.ts (service worker), popup.ts
 extension/      manifest.json (public key, permissions, CSP), popup.html/css, icons
 host/           SareeaHost.cs: the native-messaging host (C# 5, compiled by csc.exe from the .NET Framework)
@@ -101,5 +107,5 @@ control and bidi characters, `<>:"/\|?*`, trailing dots, reserved device names, 
   loaded unpacked; there is no store listing. The end-to-end test keeps the app's data and pipe apart from a real
   install with `SAREEA_DL_TEST_DIR`, which exists only in the test flavour (see [security.md](security.md), Build flavours).
 * **Not done:** code signing and an installer, proxy settings, scheduling, site grabber, video capture,
-  auto-extraction, FTP, HTTP/2 specifics, a UI for changing the detail panel size, an Arabic popup, Firefox, and a
+  auto-extraction, FTP, HTTP/2 specifics, a UI for changing the detail panel size, Firefox, and a
   store listing for the extension.

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" dir="ltr">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,39 +8,50 @@
 </head>
 <body>
   <header>
-    <img src="icons/icon48.png" alt="" class="logo">
-    <p class="status" role="status"><span id="dot" class="dot" aria-hidden="true"></span><span id="statusText" data-text="checking"></span></p>
-    <button id="openApp" type="button" class="btn" data-text="open" hidden></button>
+    <img src="icons/icon128.png" alt="" width="36" height="36">
+    <div class="mid">
+      <h1 data-text="name"></h1>
+      <p id="status" class="sub"><span id="dot" aria-hidden="true"></span><span id="statusText" role="status">Checking...</span></p>
+    </div>
+    <button id="openApp" type="button" class="btn small" data-text="open" hidden></button>
   </header>
+  <p id="statusHint" class="hint" data-text="missingHint" hidden></p>
 
   <section class="card">
-    <label class="line"><span data-text="capture"></span><input id="enabled" type="checkbox" role="switch"></label>
+    <label class="line">
+      <span class="mid"><span data-text="capture"></span><span class="sub" data-text="captureHint"></span></span>
+      <input id="enabled" type="checkbox" role="switch" class="sw">
+    </label>
     <div class="line">
-      <p id="pauseNote" class="note"></p>
-      <button id="pause" type="button" class="btn"></button>
+      <span class="mid"><span id="pauseTitle"></span><span id="pauseNote" class="sub"></span></span>
+      <button id="pause" type="button" class="btn small"></button>
     </div>
   </section>
 
-  <details id="sites">
-    <summary data-text="sites"></summary>
-    <p class="note" data-text="sitesNote"></p>
-    <ul id="recent" class="list"></ul>
-    <form id="addSite" class="row">
-      <input id="siteInput" type="text" placeholder="https://example.com" autocomplete="off" spellcheck="false" dir="ltr" data-label="siteInput">
-      <button type="submit" class="btn" data-text="allow"></button>
-    </form>
-    <p id="siteError" class="note error" role="alert" hidden></p>
-    <h2 data-text="allowed"></h2>
-    <p id="noGranted" class="note" data-text="noneAllowed"></p>
-    <ul id="granted" class="list"></ul>
+  <details class="fold">
+    <summary data-chevron data-text="cookies"></summary>
+    <div class="in">
+      <p class="sub" data-text="cookiesHint"></p>
+      <ul id="recent" class="list"></ul>
+      <form id="addSite">
+        <input id="siteInput" type="text" class="inp" dir="ltr" placeholder="https://example.com" autocomplete="off" spellcheck="false" data-label="site">
+        <button type="submit" class="btn" data-text="allow"></button>
+      </form>
+      <p id="siteError" class="sub error" role="alert" hidden></p>
+      <h2 data-text="allowed"></h2>
+      <p id="noGranted" class="sub" data-text="noneAllowed"></p>
+      <ul id="granted" class="list"></ul>
+    </div>
   </details>
 
-  <details>
-    <summary data-text="rules"></summary>
-    <label class="field"><span data-text="types"></span><textarea id="types" rows="4" spellcheck="false" dir="ltr"></textarea></label>
-    <label class="field"><span data-text="minSize"></span><input id="minSize" type="number" min="0" max="1000000" step="1"></label>
-    <label class="line"><span data-text="askMenu"></span><input id="askMenu" type="checkbox" role="switch"></label>
-    <button id="resetRules" type="button" class="btn" data-text="reset"></button>
+  <details class="fold">
+    <summary data-chevron data-text="rules"></summary>
+    <div class="in">
+      <label class="field"><span class="sub" data-text="types"></span><textarea id="types" class="inp" rows="4" dir="ltr" spellcheck="false"></textarea></label>
+      <label class="line flat"><span class="mid"><span data-text="minSize"></span><span class="sub" data-text="minSizeHint"></span></span><input id="minSize" type="number" class="inp narrow" dir="ltr" min="0" max="1000000" step="1"></label>
+      <label class="line flat"><span class="mid" data-text="askMenu"></span><input id="askMenu" type="checkbox" role="switch" class="sw"></label>
+      <button id="resetRules" type="button" class="btn small" data-text="reset"></button>
+    </div>
   </details>
 
   <script src="popup.js"></script>

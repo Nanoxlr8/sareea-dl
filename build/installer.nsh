@@ -18,9 +18,35 @@
   !insertmacro MUI_PAGE_FINISH
 !macroend
 
-; Uninstall: remove the browser integration registry keys (HKCU only). User downloads and settings are never touched.
+; Runs before the files are replaced or removed. The scheduled task goes first, or it could start the app again in the
+; middle; the app makes it again when it starts. Then the running copy, wherever it was started from, is asked to save and
+; end (--quit waits for it), and whatever is still there after that is ended. runs.log tells that this is a version that
+; knows --quit; an older one would start instead.
+!macro customCheckAppRunning
+  nsExec::Exec '"$SYSDIR\schtasks.exe" /Delete /TN "Sareea DL keep alive" /F'
+  Pop $0
+  DetailPrint "Closing Sareea DL"
+  ${If} ${FileExists} "$INSTDIR\Sareea DL.exe"
+  ${AndIf} ${FileExists} "$APPDATA\Sareea DL\logs\runs.log"
+    nsExec::Exec /TIMEOUT=20000 '"$INSTDIR\Sareea DL.exe" --quit'
+    Pop $0
+  ${EndIf}
+  ReadEnvStr $R0 USERNAME
+  nsExec::Exec '"$SYSDIR\taskkill.exe" /F /T /IM "Sareea DL.exe" /FI "USERNAME eq $R0"'
+  Pop $0
+  nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM "sareea-dl-host.exe" /FI "USERNAME eq $R0"'
+  Pop $0
+  Sleep 500
+!macroend
+
+; Uninstall: remove the browser integration registry keys (HKCU only). User downloads and settings are
+; never touched. An update runs this too (--updated) and must leave everything as it is.
 !macro customUnInstall
-  DeleteRegKey HKCU "Software\Google\Chrome\NativeMessagingHosts\com.sareea.dl"
-  DeleteRegKey HKCU "Software\Microsoft\Edge\NativeMessagingHosts\com.sareea.dl"
-  Delete "$DESKTOP\Sareea DL.lnk"
+  ${IfNot} ${isUpdated}
+    DeleteRegKey HKCU "Software\Google\Chrome\NativeMessagingHosts\com.sareea.dl"
+    DeleteRegKey HKCU "Software\Microsoft\Edge\NativeMessagingHosts\com.sareea.dl"
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "com.sareea.dl"
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "com.sareea.dl"
+    Delete "$DESKTOP\Sareea DL.lnk"
+  ${EndIf}
 !macroend

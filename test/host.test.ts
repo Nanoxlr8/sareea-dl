@@ -17,6 +17,7 @@ import { encodeMessage, FrameDecoder } from '../src/app/nativemsg.ts';
 import { BridgeServer, pipeNameFor } from '../src/main/bridge.ts';
 import { Logger } from '../src/main/logger.ts';
 import { rmDir, tmpDir } from './helpers.ts';
+import type { Result } from '../src/app/api.ts';
 import type { BridgeRequest } from '../src/app/protocol.ts';
 import { buildHost, findCsc } from '../scripts/build-host.mjs';
 
@@ -27,7 +28,10 @@ const hostExe = path.join(hostDir, HOST_EXE_NAME);
 const fakeApp = path.join(hostDir, APP_EXE_NAME);
 const logger = new Logger(path.join(work, 'logs'), false);
 
+const onWindows = process.platform === 'win32'; // csc.exe and the host itself exist only there
+
 before(() => {
+  if (!onWindows) return;
   fs.mkdirSync(hostDir, { recursive: true });
   buildHost(hostExe, { testHooks: true }); // the TEST flavour: reads SAREEA_DL_TEST_DIR and SAREEA_DL_HOST_*_MS
   const r = spawnSync(findCsc(), ['/nologo', '/target:winexe', `/out:${fakeApp}`, path.join(root, 'test', 'fixtures', 'FakeApp.cs')], { encoding: 'utf8', windowsHide: true });
@@ -97,7 +101,7 @@ function runHost(opts: {
   });
 }
 
-function appServer(pipe: string, onAdd?: (r: Extract<BridgeRequest, { type: 'add' }>) => Promise<{ ok: true } | { ok: false; error: string }>) {
+function appServer(pipe: string, onAdd?: (r: Extract<BridgeRequest, { type: 'add' }>) => Promise<Result>) {
   const added: Extract<BridgeRequest, { type: 'add' }>[] = [];
   const server = new BridgeServer({
     pipe,
@@ -111,7 +115,7 @@ function appServer(pipe: string, onAdd?: (r: Extract<BridgeRequest, { type: 'add
   return { server, added };
 }
 
-describe('native host program', { skip: process.platform !== 'win32' }, () => {
+describe('native host program', { skip: !onWindows }, () => {
   it('writes only the framed reply to stdout (no stray bytes before it), and exits with 0', async () => {
     const { dir, pipe } = profile();
     const { server } = appServer(pipe);

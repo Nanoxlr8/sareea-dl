@@ -97,8 +97,10 @@ export class BridgeServer {
   aclReady: Promise<boolean> = Promise.resolve(false);
 
   constructor(opts: { pipe: string; log: Logger; onAdd: (req: Extract<BridgeRequest, { type: 'add' }>) => Promise<Result>; restrictAcl?: boolean }) {
-    this.restrictAcl = opts.restrictAcl ?? true;
-    this.pipe = opts.pipe;
+    const windows = process.platform === 'win32';
+    this.restrictAcl = windows && (opts.restrictAcl ?? true);
+    // Development on Linux: a socket in the temp folder takes the place of the pipe.
+    this.pipe = windows ? opts.pipe : path.join(os.tmpdir(), `${path.win32.basename(opts.pipe)}.sock`);
     this.log = opts.log;
     this.onAdd = opts.onAdd;
     this.server = net.createServer((sock) => this.onConnection(sock));

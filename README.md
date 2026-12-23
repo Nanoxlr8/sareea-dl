@@ -18,7 +18,7 @@
 
 <br>
 
-<img src="docs/images/main-window.png" alt="Sareea DL main window: finished, running, paused and queued downloads with the per-connection detail panel" width="900">
+<img src="docs/images/main-window.png" alt="Sareea DL: running, waiting and finished downloads, the live speed, and the details of one file" width="900">
 
 </div>
 
@@ -47,8 +47,10 @@ Sareea DL keeps the speed and drops the trust problem.
 | **Retries** | Exponential back-off (0.5 s up to 30 s), honours `Retry-After`, retries stalls, 5xx, 429 and 408 per segment |
 | **Speed limiter** | One global limit in KB/s, changeable while downloads run |
 | **Queue** | Up to 10 simultaneous downloads, "Add to queue", Start queue and Stop queue |
-| **Categories** | Compressed, Documents, Music, Programs, Video, Unfinished, Finished, plus optional category sub-folders |
-| **IDM-style detail panel** | A coloured block per slice of the file, a bar per connection, a live speed graph and transfer details |
+| **Library** | Views for running, queued, finished and failed files and for each file type, search with filters, optional sub-folders by type |
+| **Details** | Which parts of the file have arrived, a live speed graph, a speed limit and connections for one file, SHA-256 |
+| **Plain answers** | A failed download says what went wrong in one sentence and offers the button that fixes it, for example Renew link |
+| **Fast to use** | Paste many links or a range such as `part[01-20].zip`, Undo after removing, a command list on `Ctrl+K`, full keyboard control, a mini window |
 | **Tray and notifications** | Closes to the tray, notifies when a download completes, quits cleanly and saves first |
 | **Clipboard watch** | Optionally offers to download links to downloadable file types when you copy them |
 | **English and Arabic** | Full right-to-left Arabic layout, light and dark theme |
@@ -59,12 +61,12 @@ Sareea DL keeps the speed and drops the trust problem.
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/detail-panel.png" alt="Detail panel with one coloured segment block per connection"><br><sub><b>Detail panel.</b> Each colour is one connection. Work stealing keeps all of them busy.</sub></td>
-    <td width="50%"><img src="docs/images/add-dialog.png" alt="Add download dialog with link probe"><br><sub><b>Add download.</b> The link is probed first: size, resume support, name, folder, connections.</sub></td>
+    <td width="50%"><img src="docs/images/renew-link.png" alt="A failed download with its reason and the Renew link button"><br><sub><b>Plain answers.</b> What went wrong, and the button that fixes it.</sub></td>
+    <td width="50%"><img src="docs/images/add-dialog.png" alt="Adding four links from one range"><br><sub><b>Add links.</b> One link, many, or a range. Each is checked for its name and size first.</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/images/context-menu.png" alt="Right-click menu on a paused download"><br><sub><b>Right-click menu.</b> Open, open folder, copy link, pause, resume, redownload, delete.</sub></td>
-    <td width="50%"><img src="docs/images/settings.png" alt="Settings dialog"><br><sub><b>Settings.</b> Folder, queue size, connections, speed limit, theme, language, browser integration.</sub></td>
+    <td width="50%"><img src="docs/images/context-menu.png" alt="Right-click menu of a queued file"><br><sub><b>Right-click menu.</b> Order, priority, link, details.</sub></td>
+    <td width="50%"><img src="docs/images/settings.png" alt="Settings page"><br><sub><b>Settings.</b> Saving, speed, schedule, appearance, app, browser, network.</sub></td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/images/dark-theme.png" alt="Dark theme"><br><sub><b>Dark theme.</b> System, light or dark.</sub></td>
@@ -72,12 +74,11 @@ Sareea DL keeps the speed and drops the trust problem.
   </tr>
   <tr>
     <td width="50%"><img src="docs/images/arabic-rtl-dark.png" alt="Arabic interface in the dark theme"><br><sub><b>Arabic, dark.</b></sub></td>
-    <td width="50%"><img src="docs/images/extension-popup.png" alt="Browser extension popup" width="300"><br><sub><b>Browser extension popup.</b> Status, pause capture, per-site cookie permission, capture rules.</sub></td>
+    <td width="50%"><img src="docs/images/extension-popup.png" alt="Browser extension popup" width="300"><br><sub><b>Browser extension popup.</b> Status, one switch, a short pause. Sign-in sites and rules are folded away.</sub></td>
   </tr>
 </table>
 
-<sub>The screenshots show real downloads of public files (small installers, a song, a PDF and source tarballs) taken from the
-test build of the app. See [docs/development.md](docs/development.md#regenerating-the-readme-screenshots) to regenerate them.</sub>
+<sub>The pictures show the real interface with sample data. See [docs/development.md](docs/development.md#regenerating-the-readme-screenshots) to take them again.</sub>
 
 ## Privacy and security by design
 

@@ -1,26 +1,28 @@
 # The desktop app
 
-* **Main window.** Toolbar (Add URL, Resume, Pause, Delete, Delete with file, Start queue, Stop queue,
-  Details, Settings), category sidebar (All, Compressed, Documents, Music, Programs, Video, Unfinished,
-  Finished; by file extension), sortable table (name, size, progress bar, %, speed, time left, status,
-  added), multi-select (click, Ctrl, Shift, Ctrl+A), right-click menu (Open, Open folder, Copy link,
-  Pause, Resume, Redownload, Details, Delete, Delete with file), drag a link onto the window to add it.
-  Keys: `Ctrl+V` add from clipboard, `Del` delete (`Shift+Del` with file), `Enter` open or details.
-* **Add dialog.** Reads an http(s) link from the clipboard if there is one, probes it (name, size,
-  resume support), folder (default or Browse), connections 1 to 16, Start now or Add to queue.
-  "Add to queue" keeps the item paused (status Queued) until Start queue.
-* **Detail panel.** One coloured block per slice of the file, filled as bytes arrive, with the current
-  connections visible as the engine splits work (IDM style), a bar per connection, a speed graph, and
-  transfer details (size, done, speed, time left, save path, link, notes from the engine).
-* **Settings.** Default folder (default `%USERPROFILE%\Downloads\Sareea`), per-category subfolders,
-  simultaneous downloads (1 to 10), default connections (1 to 16), global speed limit (KB/s),
-  start with Windows (off), theme (system, light, dark), language (English, Arabic with RTL layout),
-  close to tray, completion notifications, clipboard watch (off), start browser downloads without asking
-  (off). Changes apply at once.
-* **Tray.** Menu: Show, Pause all, Resume all, Quit. Closing the window hides it to the tray (setting).
-  Quit pauses everything cleanly and saves first. A second launch just shows the running window.
-* **Notifications.** A Windows notification when a download completes (click: open its folder), and,
-  with clipboard watch on, when a link to a downloadable file type is copied (click: open the Add dialog).
+* **Main window.** A sidebar with the views (All, Downloading, Queue, Completed, Failed) and the file types, a live speed card
+  with the speed limit, and the list, grouped by what is running, what is next and the day it finished. Several files can be
+  selected (click, Ctrl, Shift, `Ctrl+A`); a bar then offers what can be done with them. A link dropped on the window is added.
+* **A row** says in words what is going on. A failed file gives its reason and one button that fixes it: Renew link, Retry or
+  Download again. Finished files offer Open and Show in folder.
+* **Search** understands words and filters: `type:video`, `size>1gb`, `site:example.com`, `is:failed`, `-word`, `"exact words"`.
+* **Add links.** One link, many, or any text with links in it, and ranges such as `part[01-20].zip`. Every link is asked for its
+  name and size and can be left out. Folder, connections, speed limit, start time and an expected SHA-256 are optional.
+  "Add to queue" leaves the files in the queue without starting them.
+* **Details.** Which parts of the file have arrived, the speed over time, where it is saved, its own speed limit and
+  connections, the SHA-256.
+* **Settings.** Saving, Speed, Schedule (run the queue, or go slower, at certain hours), Appearance (theme, language, compact
+  rows), App, Browser, Network (proxy), About. Changes apply at once.
+* **Removing** a file from the list can be undone for a few seconds. Deleting finished files asks first and uses the Recycle Bin.
+* **Keys.** `Ctrl+N` add, `Ctrl+V` add from the clipboard, `Ctrl+F` search, `Ctrl+K` commands, `Ctrl+1` to `Ctrl+5` views, `Ctrl+,` settings,
+  arrows move, `Space` pause or resume, `Enter` open or details, `Alt+Enter` details, `Alt+Up` and `Alt+Down` order in the queue,
+  `Shift+F10` menu, `Del` remove, `Shift+Del` delete the file.
+* **Mini window.** A small always-on-top strip with the progress, the speed and one pause button.
+* **When everything is finished** the app can quit, put the PC to sleep or shut it down, after a countdown that can be cancelled.
+* **Tray.** Closing the window hides it to the tray (setting). Quit pauses everything cleanly and saves first. A second launch
+  just shows the running window.
+* **Notifications.** When a download completes or fails (settings), and, with clipboard watch on, when a link to a downloadable
+  file type is copied.
 * **Persistence.** `%APPDATA%\Sareea DL\` holds `queue.json` (the phase-1 Queue file: the list and
   history), `settings.json`, `meta.json` (which items are "Queued"), and `logs\`. Downloads that were
   running when the app stopped come back **paused**; Resume continues from the saved segments.

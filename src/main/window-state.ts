@@ -11,6 +11,8 @@ export interface WindowState {
   maximized: boolean;
   /** Only the position counts: the mini window has a fixed size. */
   mini: Box | null;
+  /** The user has been told once that closing the window leaves the app next to the clock. */
+  trayTold: boolean;
 }
 
 const isBox = (v: unknown): v is Box =>
@@ -18,7 +20,7 @@ const isBox = (v: unknown): v is Box =>
 
 export function readWindowState(raw: unknown): WindowState {
   const r = (typeof raw === 'object' && raw !== null ? raw : {}) as Partial<Record<keyof WindowState, unknown>>;
-  return { main: isBox(r.main) ? r.main : null, maximized: r.maximized === true, mini: isBox(r.mini) ? r.mini : null };
+  return { main: isBox(r.main) ? r.main : null, maximized: r.maximized === true, mini: isBox(r.mini) ? r.mini : null, trayTold: r.trayTold === true };
 }
 
 /** The saved place, moved and shrunk to fit a screen. Null when it is on none of them: a second screen that was unplugged. */

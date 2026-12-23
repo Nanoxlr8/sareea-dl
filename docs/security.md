@@ -106,7 +106,7 @@ validated surface between the page and the system, no secrets on disk, and no te
 
 * No content scripts, no static host permissions, no `tabs`/`activeTab`/`webRequest`/`scripting`. Permissions:
   `downloads`, `nativeMessaging`, `contextMenus`, `storage`, `cookies`, plus optional http(s) host access that
-  is requested for **one origin at a time**, only inside a click, and shown with a Revoke button in the popup.
+  is requested for **one origin at a time**, only inside a click, and shown with a Remove button in the popup.
 * `cookies.getAll` is called only for the exact download URL and only when that origin was granted. The cookie
   goes to the host for that one download, then lives in the app's memory for 10 minutes; it is never stored,
   logged, or put in an error message (verified end to end by searching the extension's and the app's data).

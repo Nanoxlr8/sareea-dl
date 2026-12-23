@@ -1,24 +1,63 @@
 /**
  * `--self-test`: proves the whole chain works inside the real app, then the caller quits.
- * It runs in a throw-away profile (temp userData) and checks, through the real window:
+ * It runs in a throw-away profile (temp userData), downloads from a server of its own on 127.0.0.1 (no internet needed) and
+ * checks, through the real window:
  *   - the page was served from app://sareea/ (not file:), the scheme handler serves only the renderer files and
  *     refuses traversal, and the page loaded with no console errors (CSP violations show up as console errors) and has no Node access
  *   - hostile IPC calls from the page are refused and create nothing
- *   - the named-pipe bridge answers ping, rejects bad lines, and a bridge "add" opens the prefilled Add dialog
- *   - clicking "Start now" downloads https://proof.ovh.net/files/10Mb.dat to the expected size
- *   - the finished row shows in the list; switching to Arabic flips the page to RTL
+ *   - the bridge answers ping, rejects bad lines, leaves a sign-in page to the browser, and an "add" opens the prefilled Add dialog
+ *   - "Download" fetches the file whole, with a pause and a resume on the way; removing it can be undone
+ *   - Settings, the mini window, and Arabic with the dark theme
  * Result goes to stdout and (with --self-test-out=file) to a JSON file. Exit code 0 = pass.
  */
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import net from 'node:net';
 import fs from 'node:fs';
 import path from 'node:path';
-import { createHash } from 'node:crypto';
-import type { BrowserWindow } from 'electron';
+import { createHash, randomBytes } from 'node:crypto';
+import { BrowserWindow } from 'electron';
 import type { AppController } from './controller.ts';
 import type { Logger } from './logger.ts';
 
-export const SELF_TEST_URL = 'https://proof.ovh.net/files/10Mb.dat';
-export const SELF_TEST_SIZE = 10_485_760; // 10 MiB
+const SIZE = 12 * 1024 * 1024;
+const NAME = 'proof-video.mp4';
+
+/** Serves one file with range support, slowly enough to be paused on the way, and one sign-in page. */
+async function startServer(data: Buffer): Promise<{ base: string; close(): void }> {
+  const server = http.createServer((req, res) => {
+    if (req.url !== `/${NAME}`) return void res.writeHead(200, { 'content-type': 'text/html' }).end('<html>Please sign in</html>');
+    const m = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? '');
+    const from = m ? Number(m[1]) : 0;
+    const to = m?.[2] ? Math.min(Number(m[2]), SIZE - 1) : SIZE - 1;
+    if (from >= SIZE) return void res.writeHead(416, { 'content-range': `bytes */${SIZE}` }).end();
+    res.writeHead(m ? 206 : 200, {
+      'content-type': 'video/mp4', 'accept-ranges': 'bytes', etag: '"proof"', 'content-length': to - from + 1,
+      ...(m ? { 'content-range': `bytes ${from}-${to}/${SIZE}` } : {}),
+    });
+    let at = from;
+    const timer = setInterval(() => {
+      const end = Math.min(at + 32 * 1024, to + 1);
+      if (res.writableLength < 256 * 1024) {
+        res.write(data.subarray(at, end));
+        at = end;
+      }
+      if (at > to) {
+        clearInterval(timer);
+        res.end();
+      }
+    }, 20);
+    res.on('close', () => clearInterval(timer));
+  });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  return {
+    base: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    close: () => {
+      server.closeAllConnections();
+      server.close();
+    },
+  };
+}
 
 export interface SelfTestEnv {
   controller: AppController;
@@ -109,6 +148,9 @@ export async function runSelfTest(env: SelfTestEnv): Promise<number> {
   };
 
   const summary: Record<string, unknown> = {};
+  const data = randomBytes(SIZE);
+  const server = await startServer(data);
+  const url = `${server.base}/${NAME}`;
   try {
     // 1. the page is up, sandboxed and clean
     await waitFor('the UI to be ready', () => ev<boolean>(`document.body && document.body.dataset.ready === '1'`), 20000);
@@ -118,17 +160,17 @@ export async function runSelfTest(env: SelfTestEnv): Promise<number> {
       node: typeof require + ',' + typeof process + ',' + typeof module + ',' + typeof Buffer,
       csp: (document.querySelector('meta[http-equiv="Content-Security-Policy"]') || {}).content || '',
       dir: document.documentElement.dir, title: document.title })`);
-    check('page exposes window.sareea and nothing from Node', page.api === 'object' && page.fn >= 15 && page.node === 'undefined,undefined,undefined,undefined', JSON.stringify(page.node));
+    check('page exposes window.sareea and nothing from Node', page.api === 'object' && page.fn === 42 && page.node === 'undefined,undefined,undefined,undefined', JSON.stringify(page.node));
     check('page is served from app://sareea/index.html with origin app://sareea (not file:)', page.href === 'app://sareea/index.html' && page.origin === 'app://sareea', `${page.href} ${page.origin}`);
     const served = await Promise.all(
-      ['index.html', 'app.js', 'styles.css', '', '..%2fmain.cjs', '%2e%2e/main.cjs', '../preload.cjs', 'main.cjs', 'sub/../index.html', 'index.html%00.js', '..%5cmain.cjs'].map(async (p) => {
+      ['index.html', 'app.js', 'mini.html', 'mini.js', 'styles.css', '', '..%2fmain.cjs', '%2e%2e/main.cjs', '../preload.cjs', 'main.cjs', 'sub/../index.html', 'index.html%00.js', '..%5cmain.cjs'].map(async (p) => {
         const r = await win.webContents.session.fetch(`app://sareea/${p}`).catch(() => null);
         return `${p || '/'}=${r ? r.status : 'err'}`;
       }),
     );
-    const wantOk = ['index.html=200', 'app.js=200', 'styles.css=200', '/=200'];
+    const wantOk = ['index.html=200', 'app.js=200', 'mini.html=200', 'mini.js=200', 'styles.css=200', '/=200'];
     check(
-      'app:// serves the three renderer files and refuses traversal, parent files and odd paths',
+      'app:// serves the renderer files and refuses traversal, parent files and odd paths',
       wantOk.every((x) => served.includes(x)) && served.filter((x) => !wantOk.includes(x) && !x.startsWith('sub/../index.html')).every((x) => /=(404|err)$/.test(x)),
       served.join(' '),
     );
@@ -151,8 +193,10 @@ export async function runSelfTest(env: SelfTestEnv): Promise<number> {
       window.sareea.setSettings({bogus:1}),
       window.sareea.setSettings({maxConcurrent:9999}),
       window.sareea.probe({url:'javascript:alert(1)',bridgeToken:null}),
+      window.sareea.addMany({items:[{url:'ftp://x/a',fileName:null}],dir:null,connections:8,start:true,speedLimitKiBps:0,expectedSha256:null,startAt:null,bridgeToken:null}),
+      window.sareea.startDrag('x'),
     ])`);
-    check('12 hostile IPC calls are all refused', hostile.length === 12 && hostile.every((r) => r.ok === false), hostile.map((r) => (r.ok ? '1' : '0')).join(''));
+    check('14 hostile IPC calls are all refused', hostile.length === 14 && hostile.every((r) => r.ok === false), hostile.map((r) => (r.ok ? '1' : '0')).join(''));
     check('refused calls created no downloads', controller.queue.list().length === 0);
 
     // 3. the bridge
@@ -168,125 +212,111 @@ export async function runSelfTest(env: SelfTestEnv): Promise<number> {
     check('bridge refuses an oversized line', (big[0] as { ok?: boolean }).ok === false);
     check('bridge adds nothing by itself', controller.queue.list().length === 0);
 
-    const [added] = await pipeExchange(
-      env.pipe,
-      JSON.stringify({ v: 1, id: 'a1', type: 'add', url: SELF_TEST_URL, referrer: 'https://proof.ovh.net/', headers: { cookie: 'selftest=1', userAgent: 'SareeaSelfTest/1' } }) + '\n',
-      1,
-    );
+    const add = (id: string, link: string, more: object = {}) => pipeExchange(env.pipe, JSON.stringify({ v: 1, id, type: 'add', url: link, ...more }) + '\n', 1);
+    const [page2] = await add('s1', `${server.base}/files/signin.zip`, { fileName: 'signin.zip', mime: 'application/zip', totalBytes: 5_000_000 });
+    check('a sign-in page is left to the browser', (page2 as { ok?: boolean }).ok === false, JSON.stringify(page2));
+    const [added] = await add('a1', url, { referrer: `${server.base}/`, totalBytes: SIZE, headers: { cookie: 'selftest=1', userAgent: 'SareeaSelfTest/1' } });
     check('bridge add is accepted', (added as { ok?: boolean }).ok === true, JSON.stringify(added));
 
-    // 4. the prefilled Add dialog appears in the real UI; its probe works
-    await waitFor('the Add dialog to open prefilled', () => ev<boolean>(`document.getElementById('addDialog').open && document.getElementById('addUrl').value.includes('10Mb.dat')`), 10000);
-    await waitFor('the probe result in the dialog', () => ev<boolean>(`document.getElementById('addInfo').className.includes('ok')`), 30000);
-    const probeText = await ev<string>(`document.getElementById('probeText').textContent`);
-    const nameInDialog = await ev<string>(`document.getElementById('addName').value`);
-    const folderInDialog = await ev<string>(`document.getElementById('addFolder').value`);
-    check('dialog shows size and resume support', probeText.includes('10.0 MB') && probeText.includes('Resume supported'), probeText);
-    check('dialog filled the name and a category folder', nameInDialog === '10Mb.dat' && folderInDialog.startsWith(env.downloadDir) && /General$/.test(folderInDialog), `${nameInDialog} -> ${folderInDialog}`);
-    const note = await ev<string>(`document.getElementById('addSource').textContent`);
-    check('dialog says the browser cookie is not saved', /cookie/i.test(note), note);
+    // 4. the prefilled Add dialog appears in the real UI, already checked
+    await waitFor('the Add dialog to open prefilled', () => ev<boolean>(`document.querySelector('#add[open] .nm')?.title === '${NAME}'`), 10000);
+    const dialog = await waitFor('the size in the dialog', async () => {
+      const t = await ev<string>(`document.querySelector('#add').innerText`);
+      return t.includes('12') ? t : null;
+    }, 15000);
+    check('dialog says the browser sign-in is used', /sign-in|cookie/i.test(dialog), dialog.replace(/\s+/g, ' ').slice(0, 200));
     await shot('01-add-dialog');
 
-    // 5. click Start now, download through the whole stack
-    await ev(`document.getElementById('addStart').click()`);
-    const item = await waitFor('the download to be added', () => controller.queue.list()[0], 10000);
-    log.info('self-test download added: ' + item.id.slice(0, 8));
-    let detailShot = false;
+    // 5. Download, pause on the way, resume, whole file
     const t0 = Date.now();
-    const final = await waitFor(
-      'the download to finish',
-      async () => {
-        const it = controller.queue.get(item.id);
-        if (!it) return null;
-        if (!detailShot && it.status === 'downloading' && it.downloaded > 1024 * 1024) {
-          detailShot = true;
-          await ev(`(() => { const tr = document.querySelector('#rows tr'); if (tr) tr.click(); document.getElementById('btnDetails').click(); })()`);
-          await sleep(700);
-          await shot('02-downloading-with-details');
-        }
-        if (it.status === 'error' || it.status === 'cancelled') throw new Error(`download ended as ${it.status}: ${it.error ?? ''}`);
-        return it.status === 'done' ? it : null;
-      },
-      180000,
-      250,
-    );
-    const seconds = (Date.now() - t0) / 1000;
+    await ev(`document.querySelector('#add .foot .primary').click()`);
+    const { id } = await waitFor('the download to be added', () => controller.queue.list()[0], 10000);
+    const at = (status: string, bytes = 0) =>
+      waitFor(`the download to be ${status}`, () => {
+        const it = controller.queue.get(id);
+        if (it?.status === 'error') throw new Error(`download failed: ${it.error ?? ''}`);
+        return it?.status === status && it.downloaded >= bytes ? it : null;
+      }, 60000, 50);
+    await at('downloading', SIZE / 4);
+    await ev(`document.querySelector('.it').click()`);
+    await sleep(700);
+    await shot('02-downloading');
+    await ev(`document.querySelector('.it [data-act=pause]').click()`);
+    const paused = await at('paused');
+    check('pause keeps what is there', paused.downloaded >= SIZE / 4 && paused.downloaded < SIZE, `${paused.downloaded} bytes`);
+    await waitFor('the row to offer Resume', () => ev<boolean>(`!!document.querySelector('.it [data-act=resume]')`), 5000);
+    await ev(`document.querySelector('.it [data-act=resume]').click()`);
+    const final = await at('done');
     const finalPath = final.path as string;
-    const st = fs.statSync(finalPath);
-    check('downloaded file has the expected size', st.size === SELF_TEST_SIZE, `${st.size} bytes`);
-    check('file landed in the category folder under the test folder', path.dirname(finalPath).startsWith(env.downloadDir), finalPath);
-    const leftovers = fs.readdirSync(path.dirname(finalPath)).filter((f) => f.endsWith('.part') || f.endsWith('.sareea.json'));
-    check('no .part or sidecar left behind', leftovers.length === 0, leftovers.join(','));
-    const sha = createHash('sha256').update(fs.readFileSync(finalPath)).digest('hex');
-    summary.sha256 = sha;
-    summary.file = path.basename(finalPath);
-    summary.bytes = st.size;
-    summary.seconds = Number(seconds.toFixed(1));
-    summary.avgMBps = Number((st.size / 1048576 / Math.max(seconds, 0.1)).toFixed(2));
-
-    // 6. the list shows it
-    const rowText = await waitFor('the finished row in the list', async () => {
-      const t = await ev<string>(`(document.querySelector('#rows tr') || {}).innerText || ''`);
-      return t.includes('Completed') && t.includes('10Mb.dat') ? t : null;
-    }, 10000);
-    check('list row shows Completed, 10.0 MB, 100%', rowText.includes('10.0 MB') && rowText.includes('100%'), rowText.replace(/\s+/g, ' '));
-    const detailText = await ev<string>(`document.getElementById('detail').innerText`);
-    check('detail panel shows size and save path', detailText.includes('10Mb.dat') && detailText.includes('General'), detailText.replace(/\s+/g, ' ').slice(0, 120));
-    await sleep(350);
+    const got = fs.readFileSync(finalPath);
+    summary.sha256 = createHash('sha256').update(got).digest('hex');
+    summary.bytes = got.length;
+    summary.seconds = Number(((Date.now() - t0) / 1000).toFixed(1));
+    check('the file is the one the server has', got.equals(data), `${got.length} bytes`);
+    check('file landed in the folder of its kind under the test folder', path.dirname(finalPath) === path.join(env.downloadDir, 'Video'), finalPath);
+    const leftovers = fs.readdirSync(path.dirname(finalPath)).filter((f) => f !== NAME);
+    check('nothing else is left behind', leftovers.length === 0, leftovers.join(','));
+    await waitFor('the finished row', () => ev<boolean>(`document.querySelector('.it .nm')?.title === '${NAME}' && !document.querySelector('.it [data-act=pause]')`), 5000);
     await shot('03-completed');
 
-    // 6b. context menu and settings dialog
-    await ev(`(() => { const tr = document.querySelector('#rows tr'); const r = tr.getBoundingClientRect();
-      tr.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 160, clientY: r.top + 8 })); })()`);
-    const menuInfo = await ev<{ n: number; enabledOpen: boolean }>(`(() => { const items = [...document.querySelectorAll('#menu .menu-item')];
-      return { n: items.length, enabledOpen: !!items[0] && !items[0].disabled && items[0].innerText.trim() === 'Open' }; })()`);
-    check('right-click menu lists 9 actions with Open enabled for a finished file', menuInfo.n === 9 && menuInfo.enabledOpen, JSON.stringify(menuInfo));
-    await shot('05-context-menu');
-    await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
-    await ev(`document.getElementById('btnSettings').click()`);
-    await waitFor('the settings dialog', () => ev<boolean>(`document.getElementById('settingsDialog').open`), 3000);
-    const folderShown = await ev<string>(`document.getElementById('setFolder').value`);
-    check('settings dialog shows the default folder', folderShown === env.downloadDir, folderShown);
-    // browser integration section: reads the registry, writes nothing (the buttons are not pressed here)
-    const integ = await waitFor('the browser integration status', async () => {
-      const t = await ev<string>(`document.getElementById('integStatus').innerText`);
-      // an unpackaged run (npm start) cannot register a host, and says so instead of listing the browsers
-      return (env.packaged ? t.includes('Chrome:') : /packaged app/.test(t)) ? t : null;
-    }, 8000);
-    const integButtons = await ev<string>(`['integInstall', 'integRemove', 'integFolder'].map((id) => document.getElementById(id).innerText.trim() + (document.getElementById(id).disabled ? ' (disabled)' : '')).join(' | ')`);
-    check('settings dialog shows the browser integration status and its three buttons', (env.packaged ? integ.includes('Edge:') : /packaged app/.test(integ)) && integButtons.startsWith(env.packaged ? 'Install browser integration |' : 'Install browser integration (disabled) |'), `${integ} / ${integButtons}`);
-    await sleep(200);
-    await shot('06-settings');
-    await ev(`document.getElementById('settingsClose').click()`);
+    // 6. remove and undo
+    await ev(`document.querySelector('.it').click(); document.getElementById('list').focus();
+      document.getElementById('list').dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', code: 'Delete', bubbles: true, cancelable: true }))`);
+    await waitFor('the row to go', () => controller.queue.list().length === 0, 5000);
+    await waitFor('the Undo button', () => ev<boolean>(`!!document.querySelector('.toast button')`), 5000);
+    await shot('04-undo');
+    await ev(`document.querySelector('.toast button').click()`);
+    await waitFor('the row to come back', () => controller.queue.get(id), 5000);
+    check('a removed download comes back with Undo, its file untouched', fs.existsSync(finalPath) && controller.queue.get(id)?.status === 'done');
 
-    // 7. Arabic / RTL
+    // 7. settings, with the state of the browser integration (reads the registry, writes nothing)
+    await ev(`document.getElementById('btnSettings').click()`);
+    await waitFor('the settings', () => ev<boolean>(`!document.getElementById('settings').hidden && document.getElementById('settings').innerText.length > 200`), 5000);
+    await sleep(300);
+    await shot('05-settings');
+    const integration = await ev<{ ok: boolean; integration?: { supported: boolean } }>(`window.sareea.getIntegration()`);
+    check('the browser integration is reported', integration.ok && integration.integration?.supported === env.packaged);
+
+    // 8. Arabic / RTL, dark
     await ev(`window.sareea.setSettings({language:'ar', theme:'dark'})`);
-    const rtl = await waitFor('RTL layout', () => ev<boolean>(`document.documentElement.dir === 'rtl' && document.getElementById('btnAdd').innerText.includes('إضافة')`), 5000);
-    check('Arabic switches the page to RTL with Arabic labels', rtl === true);
+    await waitFor('RTL layout', () => ev<boolean>(`document.documentElement.dir === 'rtl' && document.getElementById('btnAdd').innerText.includes('إضافة')`), 5000);
     await sleep(400);
-    await shot('04-arabic-rtl-dark');
+    const back = await ev<string>(`getComputedStyle(document.getElementById('content')).backgroundColor`);
+    check('Arabic and the dark theme apply at once', back === 'rgb(23, 26, 33)', back);
+    await shot('06-arabic-dark');
     await ev(`window.sareea.setSettings({language:'en', theme:'light'})`);
     await waitFor('English again', () => ev<boolean>(`document.documentElement.dir === 'ltr'`), 5000);
 
-    // 7b. the clipboard watcher starts and stops without trouble (it only offers real download links)
+    // 9. the mini window has its own page and may ask for little
+    await ev(`window.sareea.showMini(true)`);
+    const mini = await waitFor('the mini window', () => BrowserWindow.getAllWindows().find((w) => w !== win && w.webContents.getURL().endsWith('/mini.html')), 5000);
+    const inMini = <T>(code: string) => mini.webContents.executeJavaScript(code, true) as Promise<T>;
+    await waitFor('the mini page', () => inMini<boolean>(`document.body?.dataset.ready === '1'`), 10000);
+    const refused = await inMini<{ ok: boolean }[]>(`Promise.all([window.sareea.setSettings({language:'ar'}), window.sareea.openFile('${id}'), window.sareea.remove({ids:['${id}'],deleteFile:true})])`);
+    const list = await inMini<{ items: unknown[] }>(`window.sareea.getState()`);
+    check('the mini window gets no list and cannot change anything', refused.every((r) => !r.ok) && list.items.length === 0);
+    void inMini(`window.sareea.showMini(false)`).catch(() => undefined); // no answer: it closes under the call
+    await waitFor('the mini window to close', () => mini.isDestroyed(), 5000);
+
+    // 10. the clipboard watcher starts and stops without trouble (it only offers real download links)
     const clipOn = await ev<{ ok: boolean }>(`window.sareea.setSettings({clipboardWatch:true})`);
     await sleep(1400);
     const clipOff = await ev<{ ok: boolean }>(`window.sareea.setSettings({clipboardWatch:false})`);
     check('clipboard watch can be switched on and off', clipOn.ok === true && clipOff.ok === true);
 
-    // 8. nothing went wrong in the page
+    // 11. nothing went wrong in the page
     check('no console errors or CSP violations in the page', env.consoleErrors.length === 0, env.consoleErrors.join(' | ').slice(0, 400));
   } catch (e) {
     check('self-test run', false, e instanceof Error ? e.message : String(e));
     await shot('99-failure');
   }
+  server.close();
 
   const failed = checks.filter((c) => !c.ok);
   const result = {
     result: failed.length === 0 ? 'PASS' : 'FAIL',
     passed: checks.length - failed.length,
     failed: failed.length,
-    url: SELF_TEST_URL,
     packaged: env.packaged,
     electron: process.versions.electron,
     elapsedSeconds: Number(((Date.now() - started) / 1000).toFixed(1)),

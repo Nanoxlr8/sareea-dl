@@ -4,9 +4,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isRtl, PLURALS, STRINGS, translate, translateCount } from '../src/app/strings.ts';
-import type { StringKey } from '../src/app/strings.ts';
-import { formatDateTime, formatRate, formatSize, formatSpan, percent } from '../src/app/fmt.ts';
+import type { PluralKey, StringKey } from '../src/app/strings.ts';
+import { formatRate, formatSpan, formatSize, percent } from '../src/app/fmt.ts';
 import { redact } from '../src/app/redact.ts';
+import { ERROR_CODES } from '../src/errors.ts';
+import { pauseLeft, POPUP_STRINGS, popupLanguage } from '../src/extension/strings.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const placeholders = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
@@ -23,35 +25,47 @@ describe('strings table', () => {
     for (const k of enKeys) assert.deepEqual(placeholders(STRINGS.ar[k]), placeholders(STRINGS.en[k]), k);
   });
   it('Arabic really is Arabic for the main labels', () => {
-    for (const k of ['view.all', 'nav.settings', 'tray.quit', 'notify.done', 'finish.sleep'] as StringKey[]) {
+    for (const k of ['add.button', 'action.pause', 'view.video', 'nav.settings', 'error.expired'] as StringKey[]) {
       assert.match(STRINGS.ar[k], /[؀-ۿ]/, k);
     }
   });
   it('translate fills placeholders and only RTL languages are RTL', () => {
-    assert.equal(translate('en', 'notify.clipBody', { name: 'a.zip' }), 'Click to add a.zip.');
-    assert.ok(translate('ar', 'notify.clipBody', { name: 'a.zip' }).includes('a.zip'));
+    assert.equal(translate('en', 'toast.removedOne', { name: 'a.zip' }), 'Removed a.zip');
+    assert.ok(translate('ar', 'toast.removedOne', { name: 'a.zip' }).includes('a.zip'));
     assert.equal(isRtl('ar'), true);
     assert.equal(isRtl('en'), false);
   });
-  it('every key the pages and the main process name exists', () => {
-    const src = path.join(here, '..', 'src');
-    const keys = new Set<string>([...enKeys, ...Object.keys(PLURALS.en)]);
-    const used = new Set<string>();
-    for (const dir of ['renderer', 'main']) {
-      for (const f of fs.readdirSync(path.join(src, dir))) {
-        const text = fs.readFileSync(path.join(src, dir, f), 'utf8');
-        if (f.endsWith('.html')) for (const m of text.matchAll(/data-(?:i18n|text|label|title|placeholder)[\w-]*="([^"]+)"/g)) used.add(m[1]);
-        if (f.endsWith('.ts')) for (const m of text.matchAll(/\b(?:t|tt|tn|tc)\('([a-zA-Z.]+)'/g)) used.add(m[1]);
-      }
-    }
-    for (const k of used) assert.ok(keys.has(k), `missing string key ${k}`);
-    assert.ok(used.size > 60, `only ${used.size} keys found`);
+  it('counts in Arabic the way Arabic does', () => {
+    const say = (n: number) => translateCount('ar', 'files', n);
+    assert.deepEqual([1, 2, 3, 10, 11, 99, 100, 103].map(say), ['ملف واحد', 'ملفان', '3 ملفات', '10 ملفات', '11 ملفًا', '99 ملفًا', '100 ملف', '103 ملفات']);
+    assert.deepEqual([0, 1, 2, 5000].map((n) => translateCount('en', 'files', n)), ['0 files', '1 file', '2 files', '5,000 files']);
   });
-  it('counts in the plural forms of each language', () => {
-    assert.equal(translateCount('en', 'notifyDone', 1), '1 file finished');
-    assert.equal(translateCount('en', 'notifyDone', 5), '5 files finished');
-    assert.equal(translateCount('ar', 'notifyDone', 2), 'اكتمل ملفان');
-    for (const lang of ['en', 'ar'] as const) assert.deepEqual(Object.keys(PLURALS[lang]).sort(), Object.keys(PLURALS.en).sort());
+  it('has every form Arabic needs, for everything that is counted', () => {
+    for (const k of Object.keys(PLURALS.ar) as PluralKey[]) for (const form of ['one', 'two', 'few', 'many', 'other'] as const) assert.ok(PLURALS.ar[k][form], `${k}.${form}`);
+  });
+  it('has a plain sentence for every error the engine can report', () => {
+    for (const code of ERROR_CODES) for (const lang of ['en', 'ar'] as const) assert.ok(`error.${code}` in STRINGS[lang], `${lang} error.${code}`);
+  });
+  it('no string is left over: every key is used somewhere in the app', () => {
+    const files = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(path.join(dir, e.name)) : /\.(ts|html)$/.test(e.name) ? [path.join(dir, e.name)] : []));
+    const src = path.join(here, '..', 'src');
+    const code = files(src).filter((f) => !f.endsWith(path.join('app', 'strings.ts'))).map((f) => fs.readFileSync(f, 'utf8')).join('\n');
+    // keys put together at run time: `error.${code}` uses everything under "error."
+    const prefixes = new Set([...code.matchAll(/`([a-zA-Z]+(?:\.[a-zA-Z]+)*\.)\$\{/g)].map((m) => m[1]));
+    const unused = enKeys.filter((k) => !code.includes(`'${k}'`) && !code.includes(`"${k}"`) && ![...prefixes].some((p) => k.startsWith(p)));
+    assert.deepEqual(unused, []);
+  });
+});
+
+describe('popup words', () => {
+  it('has the same keys and placeholders in both languages', () => {
+    const { en, ar } = POPUP_STRINGS;
+    assert.deepEqual(Object.keys(ar).sort(), Object.keys(en).sort());
+    for (const k of Object.keys(en) as (keyof typeof en)[]) assert.deepEqual(placeholders(ar[k]), placeholders(en[k]), k);
+  });
+  it('follows the language of the browser', () => {
+    assert.deepEqual(['ar', 'ar-SA', 'en-US', 'arn', 'fr', ''].map(popupLanguage), ['ar', 'ar', 'en', 'en', 'en', 'en']);
+    assert.deepEqual([1, 2, 5].map((n) => pauseLeft((k) => POPUP_STRINGS.ar[k], n)), ['دقيقة واحدة أخرى في المتصفح', 'دقيقتان أخريان في المتصفح', '5 دقائق أخرى في المتصفح']);
   });
 });
 
@@ -73,16 +87,10 @@ describe('formatting', () => {
     assert.equal(formatRate(1024 * 1024), '1.00 MB/s');
     assert.equal(formatRate(1024 * 1024, 'ar'), '1.00 م.ب/ث');
   });
-  it('formatSpan', () => {
-    assert.equal(formatSpan(null), '');
-    assert.equal(formatSpan(Number.POSITIVE_INFINITY), '');
-    assert.equal(formatSpan(5), '5 s');
-    assert.equal(formatSpan(94), '1 min 34 s');
-    assert.equal(formatSpan(7500), '2 h 5 min');
-  });
-  it('formatDateTime is ISO-style', () => {
-    assert.equal(formatDateTime(new Date(2026, 9, 20, 7, 5)), '2026-10-20 07:05');
-    assert.equal(formatDateTime('not a date'), '');
+  it('formatSpan says a length of time in two units at most', () => {
+    assert.deepEqual([null, Number.POSITIVE_INFINITY, -1].map((n) => formatSpan(n)), ['', '', '']);
+    assert.deepEqual([0, 14, 94, 599.6, 1500, 3600, 7500, 100_000].map((n) => formatSpan(n)), ['0 s', '14 s', '1 min 34 s', '10 min', '25 min', '1 h', '2 h 5 min', '1 d 3 h']);
+    assert.equal(formatSpan(94, 'ar'), '1 د 34 ث');
   });
   it('percent is clamped and safe for unknown sizes', () => {
     assert.equal(percent(50, 200), 25);

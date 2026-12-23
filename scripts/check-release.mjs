@@ -17,11 +17,15 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 export const HOOK_STRINGS = ['SAREEA_DL_TEST_DIR', 'SAREEA_DL_HOST_', '--self-test', '--screenshot-dir'];
 
-/** Every occurrence of a hook string in `buf`: [{ needle, encoding, offset }]. */
+/**
+ * Every occurrence of a hook string in `buf`.
+ * @returns {{ needle: string, encoding: 'utf8' | 'utf16le', offset: number }[]}
+ */
 export function findHookStrings(buf, needles = HOOK_STRINGS) {
   const found = [];
   for (const needle of needles) {
-    for (const [encoding, bytes] of [['utf8', Buffer.from(needle, 'utf8')], ['utf16le', Buffer.from(needle, 'utf16le')]]) {
+    for (const encoding of /** @type {const} */ (['utf8', 'utf16le'])) {
+      const bytes = Buffer.from(needle, encoding);
       let at = buf.indexOf(bytes);
       while (at >= 0) {
         found.push({ needle, encoding, offset: at });

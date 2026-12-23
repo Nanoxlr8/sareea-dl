@@ -193,6 +193,7 @@ export interface ItemOptionsRequest {
 
 /** Add-dialog prefill pushed by main (browser extension, clipboard offer, tray). */
 export interface AddPrefill {
+  /** From the tray ("Add links from the clipboard") possibly several, one per line, or empty. */
   url: string;
   fileName: string | null;
   /** Known for links sent by the browser (already checked), else null. */

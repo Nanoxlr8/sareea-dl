@@ -9,13 +9,13 @@ import { handleBrowserDownload, handleMenuClick } from './flow.ts';
 import type { BrowserDownload, FlowDeps } from './flow.ts';
 import { classifyReply, NATIVE_HOST_NAME } from './native.ts';
 import type { NativeOutcome } from './native.ts';
-import { languageOf, outcomeKey, TEXTS } from './text.ts';
+import { POPUP_STRINGS, popupLanguage, STATUS } from './strings.ts';
 
 // The chrome.* namespace is provided by the browser; it is deliberately not typed in detail here.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 declare const chrome: any;
 
-const text = TEXTS[languageOf(chrome.i18n.getUILanguage())];
+const text = POPUP_STRINGS[popupLanguage(String(chrome.i18n.getUILanguage()))];
 const SETTINGS_KEY = 'settings';
 const MENU_ID = 'sareea-dl-download';
 const REISSUE_TTL_MS = 2 * 60 * 1000;
@@ -52,7 +52,7 @@ function sendNative(message: Record<string, unknown>): Promise<NativeOutcome> {
 }
 
 function onOutcome(o: NativeOutcome): void {
-  void chrome.action.setTitle({ title: o.kind === 'ok' ? 'Sareea DL' : text[outcomeKey(o)] });
+  void chrome.action.setTitle({ title: o.kind === 'ok' ? 'Sareea DL' : text[STATUS[o.kind]] });
   // A file that stays in the browser because the app would not get it is no reason for an alarm.
   const alarm = o.kind !== 'ok' && o.kind !== 'rejected';
   if (alarm) void chrome.action.setBadgeBackgroundColor({ color: '#b92a1c' });

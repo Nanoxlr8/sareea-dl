@@ -27,15 +27,18 @@ const work = tmpDir('sareea-flavour-');
 const rel = { app: path.join(work, 'release'), host: path.join(work, 'release-host', 'sareea-dl-host.exe') };
 const tst = { app: path.join(work, 'test'), host: path.join(work, 'test-host', 'sareea-dl-host.exe') };
 
+const onWindows = process.platform === 'win32'; // csc.exe exists only there
+
 before(async () => {
   await buildApp({ flavour: 'release', outDir: rel.app });
   await buildApp({ flavour: 'test', outDir: tst.app });
+  if (!onWindows) return;
   buildHost(rel.host);
   buildHost(tst.host, { testHooks: true });
 });
 after(() => rmDir(work));
 
-const names = (buf: Buffer) => [...new Set(findHookStrings(buf).map((f: { needle: string }) => f.needle))].sort();
+const names = (buf: Buffer) => [...new Set(findHookStrings(buf).map((f) => f.needle))].sort();
 const bytes = (...p: string[]) => fs.readFileSync(path.join(...p));
 
 describe('hook strings the gate looks for', () => {
@@ -44,8 +47,8 @@ describe('hook strings the gate looks for', () => {
   });
   it('are found as UTF-8 and as UTF-16LE, and nothing is found in clean data', () => {
     for (const needle of HOOK_STRINGS) {
-      assert.deepEqual(findHookStrings(Buffer.concat([Buffer.alloc(7), Buffer.from(needle, 'utf8')])).map((f: { encoding: string }) => f.encoding), ['utf8'], needle);
-      assert.deepEqual(findHookStrings(Buffer.concat([Buffer.alloc(7), Buffer.from(needle, 'utf16le')])).map((f: { encoding: string }) => f.encoding), ['utf16le'], needle);
+      assert.deepEqual(findHookStrings(Buffer.concat([Buffer.alloc(7), Buffer.from(needle, 'utf8')])).map((f) => f.encoding), ['utf8'], needle);
+      assert.deepEqual(findHookStrings(Buffer.concat([Buffer.alloc(7), Buffer.from(needle, 'utf16le')])).map((f) => f.encoding), ['utf16le'], needle);
     }
     assert.deepEqual(findHookStrings(Buffer.from('SAREEA_PIPE_NAME self test --self_test screenshot-dir SAREEA_DL')), []);
   });
@@ -53,7 +56,7 @@ describe('hook strings the gate looks for', () => {
 
 describe('app bundles', () => {
   it('RELEASE: no hook string in main, preload or the renderer files, and no self-test code', () => {
-    for (const f of ['main.cjs', 'preload.cjs', 'renderer/app.js', 'renderer/index.html', 'renderer/styles.css']) {
+    for (const f of ['main.cjs', 'preload.cjs', 'renderer/app.js', 'renderer/mini.js', 'renderer/index.html', 'renderer/mini.html', 'renderer/styles.css']) {
       const buf = bytes(rel.app, f);
       assert.deepEqual(names(buf), [], `${f} contains a test hook`);
     }
@@ -77,7 +80,7 @@ describe('app bundles', () => {
   });
 });
 
-describe('native host', () => {
+describe('native host', { skip: !onWindows }, () => {
   it('RELEASE: no hook string in the exe, in either encoding', () => {
     assert.deepEqual(names(fs.readFileSync(rel.host)), []);
   });

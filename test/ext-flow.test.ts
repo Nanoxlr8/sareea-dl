@@ -1,12 +1,10 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import { defaultCaptureSettings } from '../src/extension/capture.ts';
 import type { CaptureSettings } from '../src/extension/capture.ts';
 import { handleBrowserDownload, handleMenuClick } from '../src/extension/flow.ts';
 import type { BrowserDownload, FlowDeps } from '../src/extension/flow.ts';
 import { buildAddMessage, classifyReply } from '../src/extension/native.ts';
-import { languageOf, outcomeKey, TEXTS } from '../src/extension/text.ts';
 import type { NativeOutcome } from '../src/extension/native.ts';
 
 interface Harness {
@@ -261,15 +259,5 @@ describe('native messages', () => {
     assert.deepEqual(classifyReply(undefined, 'Native host has exited.'), { kind: 'failed' });
     assert.deepEqual(classifyReply(null, null), { kind: 'failed' });
     assert.deepEqual(classifyReply({ ok: 'maybe' }, null), { kind: 'failed' });
-  });
-
-  it('every outcome has a text in both languages, and the page uses only texts that exist', () => {
-    for (const lang of ['en', 'ar'] as const) for (const o of [{ kind: 'ok' }, { kind: 'app-not-running' }, { kind: 'host-missing' }, { kind: 'rejected', error: 'webPage' }, { kind: 'failed' }] as NativeOutcome[]) assert.ok(TEXTS[lang][outcomeKey(o)]);
-    const html = fs.readFileSync(new URL('../extension/popup.html', import.meta.url), 'utf8');
-    const used = [...html.matchAll(/data-(?:text|label)="(\w+)"/g)].map((m) => m[1]);
-    assert.ok(used.length > 10);
-    for (const k of used) assert.ok(k in TEXTS.en, k);
-    assert.equal(languageOf('ar-EG'), 'ar');
-    assert.equal(languageOf('en-US'), 'en');
   });
 });

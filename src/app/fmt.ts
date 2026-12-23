@@ -40,14 +40,6 @@ export function formatSpan(seconds: number | null | undefined, lang: Language = 
   return hours % 24 ? `${Math.floor(hours / 24)} ${d} ${hours % 24} ${h}` : `${Math.floor(hours / 24)} ${d}`;
 }
 
-/** ISO-style local date and time: 2026-10-20 14:32. Empty for an invalid date. */
-export function formatDateTime(iso: string | number | Date): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
-}
-
 export function percent(downloaded: number, size: number | null): number {
   if (size === null || size <= 0) return 0;
   return Math.max(0, Math.min(100, (downloaded / size) * 100));
