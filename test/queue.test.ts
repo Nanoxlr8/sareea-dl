@@ -14,7 +14,9 @@ const DEAD = 'http://127.0.0.1:1';
 describe('Queue', () => {
   const servers: TestServer[] = [];
   const dirs: string[] = [];
+  const queues: Queue[] = [];
   after(async () => {
+    for (const q of queues) await q.close();
     for (const s of servers) await s.close();
     for (const d of dirs) rmDir(d);
   });
@@ -28,7 +30,11 @@ describe('Queue', () => {
     servers.push(s);
     return s;
   };
-  const queue = (o: QueueConstructorOptions = {}) => new Queue({ engine: { retryBaseDelayMs: 5, maxTries: 2 }, ...o });
+  const queue = (o: QueueConstructorOptions = {}) => {
+    const q = new Queue({ engine: { retryBaseDelayMs: 5, maxTries: 2 }, ...o });
+    queues.push(q);
+    return q;
+  };
   const until = (q: Queue, id: string, bytes: number) =>
     new Promise<void>((resolve) => {
       const f = (i: string, p: ProgressInfo) => {
