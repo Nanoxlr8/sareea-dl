@@ -58,15 +58,15 @@ Consequences of holding no `tabs` or `activeTab`:
   site". Instead it lists the sites of your recent downloads (origins only, kept in memory for the browser
   session) with an **Allow sign-in cookies** button, and has a box to type a site. The right-click item asks on
   the spot for the site of the link you clicked.
-* No notification API: "Sareea DL not running" is shown as a red `!` badge and tooltip on the toolbar icon.
-* No Alt-click bypass (that would need a content script). The popup has **Pause capture for 5 minutes** instead.
+* No notification API: "Sareea DL not running" is shown as a red `!` badge and tooltip on the toolbar icon. A file the app declined (a sign-in page, for example) changes only the tooltip.
+* No Alt-click bypass (that would need a content script). The popup has **Pause 5 min** instead.
 
 ### Cookies, step by step
 
 1. Nothing is granted by default. `getAll` is never called without a grant for the **exact origin** (scheme, host
    and port) of the download URL; a grant for another site, `http` vs `https`, a subdomain or another port does
    not count (unit-tested: with no grant `cookies.getAll` is not called at all).
-2. A grant happens only in a click: the popup's **Allow sign-in cookies** button, or the right-click item on a
+2. A grant happens only in a click: the popup's **Allow** button under "Sites that need sign-in", or the right-click item on a
    site that is not granted and not declined. The browser shows its own permission prompt. Saying no is
    remembered (origin only), so the right-click item does not nag. A switch in the popup turns that question off.
 3. With a grant, `getAll({url})` returns the cookies the browser would send to that URL (HttpOnly included). They
@@ -74,7 +74,7 @@ Consequences of holding no `tabs` or `activeTab`:
    pipe, and kept by the app in memory for 10 minutes under a single-use token. They are not written to
    `chrome.storage`, not logged, not put in error messages, and not stored by the app (checked end to end: the
    cookie value is searched for in the extension's storage and in the app's data folder after the run).
-4. **Revoke** in the popup removes the grant (`chrome.permissions.remove`).
+4. **Remove** in the popup removes the grant (`chrome.permissions.remove`).
 
 ## What gets captured
 
@@ -85,7 +85,7 @@ itself; and the file name or URL ends in a listed type, **or** the size is known
 
 Defaults: types `zip 7z rar tar gz tgz bz2 xz zst cab exe msi msix appx dmg pkg deb rpm apk jar iso img mp4 mkv
 avi mov wmv flv webm m4v mpg mpeg mp3 flac wav aac ogg m4a wma opus pdf`, minimum size 1 MB (0 turns the size
-rule off). Both are editable in the popup under "Capture rules". (`ts` is left out on purpose: it is TypeScript
+rule off). Both are editable in the popup under "What to send". (`ts` is left out on purpose: it is TypeScript
 source as often as video.)
 
 Hand-over order, chosen so that a download is never lost:
@@ -93,7 +93,7 @@ Hand-over order, chosen so that a download is never lost:
 1. The extension holds the download at the file-name step (it does not call `suggest` yet).
 2. It sends `{type:"add", url, fileName, referrer, headers:{cookie?, userAgent}}` to the host.
 3. **Only after the app says yes** it cancels and erases the browser's download. If the host is missing, the app
-   cannot be started, or the app refuses (for example `duplicate`), it calls `suggest()` and the **same**
+   cannot be started, or the app refuses (it would get a sign-in page or another file), it calls `suggest()` and the **same**
    download simply continues in the browser, and the badge shows `!`. No restart, no loop. The browser's request
    was already sent when we intercept (that is how every extension that uses the downloads API works), so a
    server that hands out one-time links may see that first request.
@@ -224,7 +224,6 @@ is not marked as declined.
 ## Known limits
 
 * Unpacked only: no store listing, no signed `.crx`, no installer, the exe and the host are not code-signed.
-* The popup is English only (the app has Arabic).
 * No site list for "never capture", no per-site rules beyond the file types and minimum size.
 * Cross-origin redirects: the cookie is only fetched for the URL the browser started with, and the engine drops
   it when a redirect leaves that origin.

@@ -30,7 +30,7 @@ describe('parseBridgeLine: ping', () => {
 describe('parseBridgeLine: add', () => {
   it('accepts a minimal add', () => {
     const r = ok(line(add()));
-    assert.deepEqual(r, { type: 'add', id: 'r1', url: 'https://example.com/file.zip', fileName: null, referrer: null, pageUrl: null, cookie: null, userAgent: null });
+    assert.deepEqual(r, { type: 'add', id: 'r1', url: 'https://example.com/file.zip', fileName: null, referrer: null, pageUrl: null, finalUrl: null, mime: null, totalBytes: null, cookie: null, userAgent: null });
   });
   it('accepts every optional field', () => {
     const r = ok(line(add({ fileName: 'my file.zip', referrer: 'https://example.com/page', pageUrl: 'https://example.com/', headers: { cookie: 'a=b; c=d', userAgent: 'Mozilla/5.0 Test' } })));
@@ -41,6 +41,14 @@ describe('parseBridgeLine: add', () => {
     assert.equal(r.pageUrl, 'https://example.com/');
     assert.equal(r.cookie, 'a=b; c=d');
     assert.equal(r.userAgent, 'Mozilla/5.0 Test');
+  });
+  it('accepts what the browser sees of the file, and refuses nonsense', () => {
+    const r = ok(line(add({ finalUrl: 'https://cdn.example.com/a', mime: 'Text/HTML; charset=utf-8', totalBytes: 5_000_000_000 })));
+    if (r.type !== 'add') return assert.fail();
+    assert.deepEqual([r.finalUrl, r.mime, r.totalBytes], ['https://cdn.example.com/a', 'text/html', 5_000_000_000]);
+    bad(line(add({ finalUrl: 'file:///x' })), 'finalUrl');
+    bad(line(add({ mime: 'a\nb' })), 'mime');
+    for (const totalBytes of [-1, 1.5, '7']) bad(line(add({ totalBytes })), 'totalBytes');
   });
   it('treats null and empty optional values as absent', () => {
     const r = ok(line(add({ fileName: '', referrer: null, headers: { cookie: '', userAgent: null }, pageUrl: null })));

@@ -16,7 +16,7 @@ let server: BridgeServer;
 
 function exchange(payload: string, replies: number, closeAfter = false): Promise<Record<string, unknown>[]> {
   return new Promise((resolve, reject) => {
-    const sock = net.connect(pipe);
+    const sock = net.connect(server.pipePath);
     sock.setEncoding('utf8');
     let buf = '';
     const out: Record<string, unknown>[] = [];
@@ -50,7 +50,7 @@ before(async () => {
     log: new Logger(path.join(dir, 'logs'), false),
     onAdd: async (r) => {
       added.push(r);
-      return r.url.includes('reject') ? { ok: false, error: 'declined' } : { ok: true };
+      return r.url.includes('reject') ? { ok: false, error: 'forbidden' } : { ok: true };
     },
   });
   assert.equal(await server.start(), true);
@@ -69,7 +69,7 @@ describe('pipe name', () => {
   });
 });
 
-describe('BridgeServer over a real named pipe', { skip: process.platform !== 'win32' }, () => {
+describe('BridgeServer over a real pipe', () => {
   it('answers ping', async () => {
     const [r] = await exchange('{"v":1,"id":"p1","type":"ping"}\n', 1);
     assert.deepEqual(r, { v: 1, id: 'p1', ok: true });
@@ -87,7 +87,7 @@ describe('BridgeServer over a real named pipe', { skip: process.platform !== 'wi
       2,
     );
     assert.deepEqual(ok, { v: 1, id: 'a', ok: true });
-    assert.deepEqual(no, { v: 1, id: 'b', ok: false, error: 'declined' });
+    assert.deepEqual(no, { v: 1, id: 'b', ok: false, error: 'forbidden' });
     assert.equal(added.length, 2);
     assert.equal(added[0].cookie, 'k=v');
     assert.equal(added[0].fileName, 'x.zip');
@@ -124,7 +124,7 @@ describe('BridgeServer over a real named pipe', { skip: process.platform !== 'wi
     assert.equal(r.at(-1)?.error, 'too many requests on one connection');
   });
 
-  it('keeps only the current user, Administrators and SYSTEM in the pipe ACL (no Everyone, no Anonymous)', async () => {
+  it('keeps only the current user, Administrators and SYSTEM in the pipe ACL (no Everyone, no Anonymous)', { skip: process.platform !== 'win32' }, async () => {
     assert.equal(await server.aclReady, true);
     const script = [
       "$r = [System.IO.Pipes.PipeAccessRights]'ReadData, ReadPermissions'",

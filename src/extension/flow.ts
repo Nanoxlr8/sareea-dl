@@ -3,7 +3,7 @@
  * plain Node: what happens to a browser download, and what happens on a "Download with Sareea DL" click.
  * background.ts only wires these to the real browser APIs.
  */
-import { baseName, decideCapture, isHttpUrl, referrerFor } from './capture.ts';
+import { baseName, decideCapture, isHttpUrl, knownSize, referrerFor } from './capture.ts';
 import type { CaptureSettings } from './capture.ts';
 import { cookieHeaderFor, originOf, originPattern } from './cookies.ts';
 import type { CookieDeps } from './cookies.ts';
@@ -19,6 +19,7 @@ export interface BrowserDownload {
   referrer?: string;
   fileSize?: number;
   totalBytes?: number;
+  mime?: string;
   incognito?: boolean;
   byExtensionId?: string;
 }
@@ -51,8 +52,9 @@ export type DownloadResult = 'captured' | 'left-to-browser' | 'skipped';
 
 /**
  * A browser download is about to get its file name. Decide, and if it should be captured, hand it to the
- * app. The browser's own download is cancelled only after the app has said yes, so when the app is not
- * running (or refuses) the very same download simply carries on in the browser: no restart, no loop.
+ * app. The app opens the link itself and compares it with what the browser sees; only when it would get the same
+ * file does it say yes, and only then is the browser's own download cancelled. Otherwise the very same download
+ * simply carries on in the browser: no restart, no loop.
  */
 export async function handleBrowserDownload(item: BrowserDownload, deps: FlowDeps): Promise<DownloadResult> {
   const settings = await deps.getSettings();
@@ -69,6 +71,9 @@ export async function handleBrowserDownload(item: BrowserDownload, deps: FlowDep
     referrer: isHttpUrl(item.referrer) ? item.referrer : null,
     cookie,
     userAgent: deps.userAgent,
+    finalUrl: isHttpUrl(item.finalUrl) && item.finalUrl !== item.url ? item.finalUrl : null,
+    mime: item.mime,
+    totalBytes: Math.max(0, knownSize(item)),
   });
   const outcome = await deps.send(msg);
   deps.onOutcome(outcome);

@@ -1,6 +1,6 @@
-import { httpRequest, HttpStatusError, parseHttpUrl, parseRetryAfter } from './http.ts';
+import { DownloadError, httpGet, HttpStatusError, parseHttpUrl, parseRetryAfter } from './http.ts';
 import type { HttpResponse } from './http.ts';
-import { fileNameFromUrl, parseContentDisposition, sanitizeFileName } from './filename.ts';
+import { fileNameFromUrl, isHtmlMime, promisesFile, suggestFileName } from './filename.ts';
 
 export interface ProbeResult {
   finalUrl: string;
@@ -12,6 +12,21 @@ export interface ProbeResult {
   /** Already sanitized for Windows. */
   fileName: string;
   mime: string | null;
+}
+
+/** A response whose body has not been read yet, with what its headers say. */
+export interface OpenedResponse {
+  url: string;
+  /** First byte the body delivers. */
+  from: number;
+  /** Last byte the body delivers, or null when unknown. */
+  to: number | null;
+  res: HttpResponse;
+  info: ProbeResult;
+  /** 'yes' = answered 206. 'maybe' = answered 200 but says it knows ranges. */
+  ranges: 'yes' | 'maybe' | 'no';
+  /** The body is compressed although we asked for the plain file. */
+  encoding: string | null;
 }
 
 export interface ContentRange {
@@ -39,91 +54,87 @@ function parseLength(v: string | undefined): number | null {
   return Number.isSafeInteger(n) ? n : null;
 }
 
-function one(v: string | string[] | undefined): string | undefined {
-  return Array.isArray(v) ? v[0] : v;
+/** Statuses some servers give only because of the Range header (an empty file answers 416, for example). */
+const RANGE_ALLERGY = new Set([400, 406, 416, 501]);
+
+/** Compressed on the way although we asked for the plain file; null for a file that simply is a .gz. */
+function transferEncoding(res: HttpResponse, fileName: string): string | null {
+  const enc = (res.headers['content-encoding'] ?? '').trim().toLowerCase();
+  if (!['gzip', 'x-gzip', 'deflate', 'br'].includes(enc) || /\.(?:gz|tgz|svgz|br|z)$/i.test(fileName)) return null;
+  return enc;
 }
 
-/** GET with Range: bytes=0-0, headers only (body is dropped). */
-async function rangeProbe(url: string, headers: Record<string, string>, signal?: AbortSignal): Promise<HttpResponse> {
-  const res = await httpRequest(url, { method: 'GET', headers: { ...headers, range: 'bytes=0-0' }, signal });
-  res.body.destroy();
-  return res;
+export function describeResponse(url: string, res: HttpResponse): OpenedResponse {
+  const h = res.headers;
+  const mime = h['content-type']?.split(';')[0].trim().toLowerCase() || null;
+  const fileName = suggestFileName({ disposition: h['content-disposition'], finalUrl: res.finalUrl, url, mime });
+  const encoding = transferEncoding(res, fileName);
+  const cr = res.status === 206 ? parseContentRange(h['content-range']) : null;
+  if (res.status === 206 && !cr) throw new DownloadError('server', 'The server sent a partial reply without a valid Content-Range');
+  const length = parseLength(h['content-length']);
+  let size = cr ? cr.total : length;
+  let to = cr ? cr.end : length === null ? null : length - 1;
+  if (encoding) size = to = null; // the length is that of the compressed form
+  let ranges: OpenedResponse['ranges'] = 'no';
+  if (!encoding && cr && cr.total !== null) ranges = 'yes';
+  else if (!encoding && !cr && size !== null && /\bbytes\b/i.test(h['accept-ranges'] ?? '')) ranges = 'maybe';
+  return {
+    url,
+    from: cr ? cr.start : 0,
+    to,
+    res,
+    ranges,
+    encoding,
+    info: { finalUrl: res.finalUrl, size, acceptRanges: ranges !== 'no', etag: h.etag ?? null, lastModified: h['last-modified'] ?? null, fileName, mime },
+  };
 }
 
 /**
- * Ask the server about a URL without downloading it.
- * HEAD first; if HEAD fails (405, 403, network error, ...) fall back to a GET with
- * "Range: bytes=0-0". If HEAD works but the server never says it accepts ranges we
- * also try the 1-byte ranged GET, because many servers support ranges without advertising it.
- * Header values are sent but never logged or stored.
+ * The first request of a download is also its probe: a GET for everything from `from` on. The headers give size,
+ * name, version and range support, and the body is then read as the first connection, so nothing is asked twice
+ * (HEAD is unreliable on many servers, and a one-time link would be used up). The caller owns the body.
  */
-export async function probe(url: string, headers: Record<string, string> = {}, signal?: AbortSignal): Promise<ProbeResult> {
+export async function openFirst(url: string, headers: Record<string, string> = {}, opts: { signal?: AbortSignal; from?: number; timeoutMs?: number } = {}): Promise<OpenedResponse> {
   parseHttpUrl(url);
-  let main: HttpResponse | null = null;
-  let ranged: HttpResponse | null = null;
-
+  const from = opts.from ?? 0;
+  const get = (h: Record<string, string>) => httpGet(url, { headers: h, signal: opts.signal, timeoutMs: opts.timeoutMs });
+  let res = await get({ ...headers, range: `bytes=${from}-` });
+  if (from === 0 && RANGE_ALLERGY.has(res.status)) {
+    res.body.destroy();
+    res = await get(headers);
+  }
+  if (res.status !== 200 && res.status !== 206) {
+    res.body.destroy();
+    throw new HttpStatusError(res.status, url, parseRetryAfter(res.headers['retry-after']));
+  }
   try {
-    const head = await httpRequest(url, { method: 'HEAD', headers, signal });
-    head.body.resume();
-    if (head.status >= 200 && head.status < 300) main = head;
+    return describeResponse(url, res);
   } catch (e) {
-    if (signal?.aborted) throw e;
+    res.body.destroy();
+    throw e;
   }
+}
 
-  if (main) {
-    const adv = one(main.headers['accept-ranges'])?.toLowerCase() ?? '';
-    const size = parseLength(one(main.headers['content-length']));
-    if (!adv.includes('bytes') && !adv.includes('none') && size !== null && size > 0) {
-      try {
-        ranged = await rangeProbe(url, headers, signal);
-      } catch (e) {
-        if (signal?.aborted) throw e;
-      }
-    }
-  } else {
-    ranged = await rangeProbe(url, headers, signal);
-    if (ranged.status < 200 || ranged.status >= 300) {
-      throw new HttpStatusError(ranged.status, url, parseRetryAfter(one(ranged.headers['retry-after'])));
-    }
-    main = ranged;
+/** What the caller already knows about the file, to recognise a sign-in page or another file in its place. */
+export interface Expectation {
+  size?: number | null;
+  mime?: string | null;
+  /** A name that promises a certain kind of file. */
+  fileName?: string | null;
+}
+
+/** 'webPage' when a page came instead of the file, 'changed' when the size is another one, else null. */
+export function mismatchOf(info: ProbeResult, url: string, expected: Expectation): 'webPage' | 'changed' | null {
+  if (isHtmlMime(info.mime)) {
+    if (expected.mime ? !isHtmlMime(expected.mime) : promisesFile(expected.fileName ?? null) || promisesFile(fileNameFromUrl(url))) return 'webPage';
   }
+  if (typeof expected.size === 'number' && expected.size > 0 && info.size !== null && info.size !== expected.size) return 'changed';
+  return null;
+}
 
-  const h = main.headers;
-  let size = parseLength(one(h['content-length']));
-  let acceptRanges = (one(h['accept-ranges']) ?? '').toLowerCase().includes('bytes');
-  if (ranged) {
-    if (ranged.status === 206) {
-      const cr = parseContentRange(one(ranged.headers['content-range']));
-      if (cr) {
-        acceptRanges = true;
-        // For the 1-byte fallback GET, content-length is 1, so only Content-Range knows the real size.
-        if (ranged === main) size = cr.total;
-        else if (cr.total !== null) size = cr.total;
-      } else if (ranged === main) {
-        size = null;
-      }
-    } else if (ranged.status === 200) {
-      // server ignored the Range header
-      acceptRanges = false;
-      if (size === null) size = parseLength(one(ranged.headers['content-length']));
-    }
-  }
-
-  const rawName =
-    parseContentDisposition(one(h['content-disposition'])) ??
-    (ranged ? parseContentDisposition(one(ranged.headers['content-disposition'])) : null) ??
-    fileNameFromUrl(main.finalUrl) ??
-    fileNameFromUrl(url) ??
-    'download';
-  const mime = one(h['content-type'])?.split(';')[0].trim().toLowerCase() || null;
-
-  return {
-    finalUrl: main.finalUrl,
-    size,
-    acceptRanges,
-    etag: one(h['etag']) ?? (ranged ? one(ranged.headers['etag']) ?? null : null),
-    lastModified: one(h['last-modified']) ?? (ranged ? one(ranged.headers['last-modified']) ?? null : null),
-    fileName: sanitizeFileName(rawName),
-    mime,
-  };
+/** Ask the server about a URL without downloading it. Header values are sent but never logged or stored. */
+export async function probe(url: string, headers: Record<string, string> = {}, signal?: AbortSignal): Promise<ProbeResult> {
+  const o = await openFirst(url, headers, { signal });
+  o.res.body.destroy();
+  return o.info;
 }

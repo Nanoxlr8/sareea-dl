@@ -4,7 +4,7 @@ import { defaultCaptureSettings } from '../src/extension/capture.ts';
 import type { CaptureSettings } from '../src/extension/capture.ts';
 import { handleBrowserDownload, handleMenuClick } from '../src/extension/flow.ts';
 import type { BrowserDownload, FlowDeps } from '../src/extension/flow.ts';
-import { buildAddMessage, classifyReply, outcomeText } from '../src/extension/native.ts';
+import { buildAddMessage, classifyReply } from '../src/extension/native.ts';
 import type { NativeOutcome } from '../src/extension/native.ts';
 
 interface Harness {
@@ -92,9 +92,17 @@ describe('browser download flow', () => {
       url: 'https://example.com/files/setup.zip',
       fileName: 'setup.zip',
       referrer: 'https://example.com/get',
+      totalBytes: 5_000_000,
       headers: { userAgent: 'TestAgent/1.0' },
     });
     assert.deepEqual(h.log.cancelled, [7]);
+  });
+
+  it('tells the app what the browser sees of the file', async () => {
+    const h = harness();
+    await handleBrowserDownload(item({ finalUrl: 'https://cdn.example.com/x?sig=1', mime: 'application/zip', totalBytes: -1, fileSize: 77 }), h.deps);
+    const { finalUrl, mime, totalBytes } = h.log.sent[0];
+    assert.deepEqual([finalUrl, mime, totalBytes], ['https://cdn.example.com/x?sig=1', 'application/zip', 77]);
   });
 
   it('sends no cookie and never touches the cookies API when the origin was not granted', async () => {
@@ -251,9 +259,5 @@ describe('native messages', () => {
     assert.deepEqual(classifyReply(undefined, 'Native host has exited.'), { kind: 'failed' });
     assert.deepEqual(classifyReply(null, null), { kind: 'failed' });
     assert.deepEqual(classifyReply({ ok: 'maybe' }, null), { kind: 'failed' });
-  });
-
-  it('outcome texts say "Sareea DL not running" for the badge', () => {
-    assert.equal(outcomeText({ kind: 'app-not-running' }), 'Sareea DL not running');
   });
 });

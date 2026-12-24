@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { downloadedBytes, isComplete, MiB, remaining, splitInitial, stealWork, validateSegments } from '../src/segments.ts';
-import type { Segment } from '../src/segments.ts';
+import { downloadedBytes, growInto, isComplete, joinFinished, MiB, remaining, stealWork, takeNext, validateSegments } from '../src/segments.ts';
+import type { Runner, Segment } from '../src/segments.ts';
 
 /** Every byte 0..size-1 is covered exactly once by the (already sorted) segments. */
 function assertExactCover(segments: Segment[], size: number): void {
@@ -26,161 +26,131 @@ function rng(seed: number): () => number {
   };
 }
 
-describe('splitInitial', () => {
-  it('splits evenly and covers everything', () => {
-    const segs = splitInitial(8 * MiB, 8);
-    assert.equal(segs.length, 8);
-    assert.ok(segs.every((s) => s.end - s.start + 1 === MiB));
-    assert.ok(segs.every((s) => s.pos === s.start));
-    assertExactCover(segs, 8 * MiB);
-  });
+const NONE = new Set<Segment>();
+const whole = (size: number): Segment[] => [{ start: 0, end: size - 1, pos: 0 }];
+const runner = (segment: Segment, speed: number | null = null, stalled = false): Runner => ({ segment, speed, stalled });
 
-  it('spreads the remainder over the first segments', () => {
-    const segs = splitInitial(1000003, 4, 1);
-    assertExactCover(segs, 1000003);
-    const sizes = segs.map((s) => s.end - s.start + 1);
-    assert.ok(Math.max(...sizes) - Math.min(...sizes) <= 1);
-  });
-
-  it('uses fewer segments for small files (minSegmentSize)', () => {
-    assert.equal(splitInitial(100, 8).length, 1);
-    assert.equal(splitInitial(1 * MiB, 8).length, 4);
-    assert.equal(splitInitial(1 * MiB, 2).length, 2);
-  });
-
-  it('handles size 0 and 1', () => {
-    assert.deepEqual(splitInitial(0, 8), []);
-    assert.deepEqual(splitInitial(1, 8), [{ start: 0, end: 0, pos: 0 }]);
-  });
-
-  it('rejects nonsense', () => {
-    assert.throws(() => splitInitial(-1, 4), RangeError);
-    assert.throws(() => splitInitial(10, 0), RangeError);
-    assert.throws(() => splitInitial(1.5, 2), RangeError);
-  });
-
-  it('covers every size/count combination exactly', () => {
-    const r = rng(42);
-    for (let i = 0; i < 500; i++) {
-      const size = 1 + Math.floor(r() * 50 * MiB);
-      const n = 1 + Math.floor(r() * 32);
-      assertExactCover(splitInitial(size, n), size);
+describe('takeNext', () => {
+  it('hands out pieces in file order', () => {
+    const segs = whole(40 * MiB);
+    const busy = new Set<Segment>();
+    const starts = [];
+    for (let i = 0; i < 4; i++) {
+      const s = takeNext(segs, busy, 8 * MiB) as Segment;
+      busy.add(s);
+      starts.push(s.start / MiB);
     }
+    assert.deepEqual(starts, [0, 8, 16, 24]);
+    assertExactCover(segs, 40 * MiB);
+  });
+
+  it('does not leave a crumb behind', () => {
+    const segs = whole(9 * MiB);
+    const s = takeNext(segs, NONE, 8 * MiB) as Segment;
+    assert.equal(remaining(s), 9 * MiB);
+    assert.equal(segs.length, 1);
+  });
+
+  it('continues a half-finished piece before new ones, and says when nothing is left', () => {
+    const segs: Segment[] = [{ start: 0, end: 99, pos: 40 }, { start: 100, end: 199, pos: 100 }];
+    const first = takeNext(segs, NONE, 1000);
+    assert.equal(first?.pos, 40);
+    assert.equal(takeNext(segs, new Set(segs), 1000), null);
+  });
+});
+
+describe('growInto', () => {
+  it('takes the free bytes right behind, but never those of another connection', () => {
+    const segs = whole(20 * MiB);
+    const a = takeNext(segs, NONE, 4 * MiB) as Segment;
+    assert.ok(growInto(segs, a, new Set([a]), 4 * MiB));
+    assert.equal(remaining(a), 8 * MiB);
+    assertExactCover(segs, 20 * MiB);
+    assert.ok(!growInto(segs, a, new Set(segs), 4 * MiB));
+    assert.ok(growInto(segs, a, new Set([a]), 100 * MiB));
+    assert.equal(segs.length, 1);
+    assert.ok(!growInto(segs, a, NONE, MiB), 'end of the file');
+  });
+});
+
+describe('joinFinished', () => {
+  it('joins finished neighbours only', () => {
+    const segs: Segment[] = [{ start: 0, end: 9, pos: 10 }, { start: 10, end: 19, pos: 20 }, { start: 20, end: 29, pos: 25 }, { start: 30, end: 39, pos: 40 }];
+    joinFinished(segs, NONE);
+    assert.deepEqual(segs, [{ start: 0, end: 19, pos: 20 }, { start: 20, end: 29, pos: 25 }, { start: 30, end: 39, pos: 40 }]);
   });
 });
 
 describe('stealWork', () => {
-  it('splits the largest remaining segment in half', () => {
-    const segs: Segment[] = [
-      { start: 0, end: 3 * MiB - 1, pos: 3 * MiB }, // done
-      { start: 3 * MiB, end: 5 * MiB - 1, pos: 3 * MiB }, // 2 MiB left
-      { start: 5 * MiB, end: 10 * MiB - 1, pos: 6 * MiB }, // 4 MiB left  <- victim
-    ];
-    const thief = stealWork(segs);
-    assert.ok(thief);
-    assert.equal(segs.length, 4);
-    assert.equal(segs[2].end - segs[2].pos + 1, 2 * MiB, 'victim keeps half of what was left');
-    assert.deepEqual(thief, { start: 8 * MiB, end: 10 * MiB - 1, pos: 8 * MiB });
-    assert.equal(segs[3], thief, 'thief is inserted right after the victim');
-    assertExactCover(segs, 10 * MiB);
+  it('helps the one that would finish last, not the one with the most bytes', () => {
+    const segs = whole(20 * MiB);
+    const a = takeNext(segs, NONE, 15 * MiB) as Segment; // 15 MiB at 10 MiB/s: 1.5 s
+    const b = segs[1]; // 5 MiB at 32 KiB/s: 160 s
+    const r = stealWork(segs, [runner(a, 10 * MiB), runner(b, 32 * 1024)], 10 * MiB);
+    assert.equal(r?.from.segment, b);
+    assert.ok(remaining(b) < 32 * 1024, 'the slow one keeps what it can do in the same time');
+    assertExactCover(segs, 20 * MiB);
   });
 
-  it('does not touch bytes already downloaded', () => {
-    const segs: Segment[] = [{ start: 0, end: 9 * MiB - 1, pos: 5 * MiB }];
-    const before = downloadedBytes(segs);
-    const thief = stealWork(segs);
-    assert.ok(thief);
-    assert.equal(downloadedBytes(segs), before);
-    assert.ok(thief.start >= 5 * MiB, 'stolen range lies in the part nobody fetched yet');
-    assert.ok(segs[0].end >= segs[0].pos, 'victim still has work');
+  it('splits by size while no speed is known', () => {
+    const segs = whole(4 * MiB);
+    const r = stealWork(segs, [runner(segs[0])], null);
+    assert.equal(r?.segment.start, 2 * MiB);
+    assert.equal(stealWork(whole(MiB), [runner(whole(MiB)[0])], null), null);
   });
 
-  it('refuses when 1 MiB or less remains', () => {
-    const segs: Segment[] = [{ start: 0, end: MiB - 1, pos: 0 }];
-    assert.equal(stealWork(segs), null);
-    assert.deepEqual(segs, [{ start: 0, end: MiB - 1, pos: 0 }], 'nothing changed');
-    const barely: Segment[] = [{ start: 0, end: MiB, pos: 0 }]; // 1 MiB + 1 byte
-    assert.ok(stealWork(barely));
-    assertExactCover(barely, MiB + 1);
+  it('leaves the last seconds alone', () => {
+    const segs = whole(2 * MiB);
+    assert.equal(stealWork(segs, [runner(segs[0], 2 * MiB)], 2 * MiB), null);
   });
 
-  it('refuses with no segments or only finished ones', () => {
-    assert.equal(stealWork([]), null);
-    assert.equal(stealWork([{ start: 0, end: 9 * MiB, pos: 9 * MiB + 1 }]), null);
+  it('takes everything from a stalled connection', () => {
+    const segs: Segment[] = [{ start: 0, end: 99_999, pos: 0 }];
+    const r = stealWork(segs, [runner(segs[0], 1000, true)], 1000);
+    assert.ok(r?.all);
+    assert.deepEqual(segs, [{ start: 0, end: 99_999, pos: 0 }]);
+    const half: Segment[] = [{ start: 0, end: 99_999, pos: 50_000 }];
+    assert.equal(stealWork(half, [runner(half[0], 1000, true)], 1000)?.segment.start, 50_000);
+    assertExactCover(half, 100_000);
   });
 
-  it('honours a custom threshold', () => {
-    const segs: Segment[] = [{ start: 0, end: 99, pos: 0 }];
-    assert.equal(stealWork(segs, 100), null);
-    assert.ok(stealWork(segs, 10));
-    assertExactCover(segs, 100);
-  });
-
-  it('keeps picking the largest remainder', () => {
-    const segs: Segment[] = [
-      { start: 0, end: 3 * MiB - 1, pos: 0 },
-      { start: 3 * MiB, end: 9 * MiB - 1, pos: 3 * MiB },
-    ];
-    const first = stealWork(segs);
-    assert.equal(first?.start, 6 * MiB, 'split the 6 MiB segment, not the 3 MiB one');
-  });
-
-  it('never overlaps and always covers, under random progress and stealing', () => {
+  it('downloads every byte exactly once under random speeds, growing and stealing', () => {
     const r = rng(2024);
-    for (let round = 0; round < 200; round++) {
-      const size = 1 + Math.floor(r() * 200 * MiB);
-      const segs = splitInitial(size, 1 + Math.floor(r() * 16));
-      for (let step = 0; step < 100; step++) {
-        // some worker makes progress on a random segment
-        const s = segs[Math.floor(r() * segs.length)];
-        s.pos = Math.min(s.end + 1, s.pos + Math.floor(r() * 4 * MiB));
-        // another one runs dry and steals
-        if (r() < 0.5) stealWork(segs, MiB);
-        assertExactCover(segs, size);
+    for (let round = 0; round < 60; round++) {
+      const size = 1 + Math.floor(r() * 80 * MiB);
+      const segs = whole(size);
+      const held: (Segment | null)[] = new Array(1 + Math.floor(r() * 8)).fill(null);
+      const speeds = held.map(() => 1 + Math.floor(r() * 4 * MiB));
+      let fetched = 0;
+      for (let guard = 0; segs.some((s) => remaining(s) > 0); guard++) {
+        assert.ok(guard < 1e5, 'finishes');
+        const w = Math.floor(r() * held.length);
+        const busy = new Set(held.filter((s) => s !== null));
+        let s = held[w];
+        if (s && isComplete(s) && r() < 0.3) growInto(segs, s, busy, MiB);
+        if (!s || isComplete(s)) {
+          if (s) busy.delete(s);
+          joinFinished(segs, busy);
+          const others = held.flatMap((x, i) => (x && i !== w ? [runner(x, speeds[i], r() < 0.05)] : []));
+          const taken = takeNext(segs, busy, Math.ceil(r() * 8 * MiB)) ?? stealWork(segs, others, speeds[w], 256 * 1024);
+          s = taken && 'segment' in taken ? taken.segment : taken;
+          held[w] = s;
+          if (!s) continue;
+          if (taken && 'all' in taken && taken.all) held[held.indexOf(taken.from.segment)] = null;
+        }
+        const n = Math.min(remaining(s), 1 + Math.floor(r() * 512 * 1024));
+        s.pos += n;
+        fetched += n;
         assert.ok(validateSegments(segs, size));
-        for (const x of segs) assert.ok(x.pos >= x.start && x.pos <= x.end + 1);
       }
+      assert.equal(fetched, size);
     }
-  });
-
-  it('downloads every byte exactly once when workers drain and steal until nothing is left', () => {
-    const size = 37 * MiB + 12345;
-    const segs = splitInitial(size, 4);
-    const fetched = new Uint8Array(Math.ceil(size / 1024)); // one counter per KiB block is enough to spot overlap
-    const r = rng(7);
-    // Simulated workers: each loop iteration one worker advances its segment by a chunk;
-    // a worker with no segment steals.
-    const owner = new Map<Segment, number>();
-    const workers = 6;
-    const held: Array<Segment | null> = new Array(workers).fill(null);
-    for (let i = 0; i < 4; i++) {
-      held[i] = segs[i];
-      owner.set(segs[i], i);
-    }
-    let guard = 0;
-    while (segs.some((s) => remaining(s) > 0) && guard++ < 1e6) {
-      const w = Math.floor(r() * workers);
-      let seg = held[w];
-      if (!seg || isComplete(seg)) {
-        seg = segs.find((s) => remaining(s) > 0 && !held.includes(s)) ?? stealWork(segs, MiB);
-        held[w] = seg;
-        if (!seg) continue;
-      }
-      const room = remaining(seg);
-      const n = Math.min(room, 1 + Math.floor(r() * 512 * 1024));
-      for (let b = seg.pos; b < seg.pos + n; b++) fetched[Math.floor(b / 1024)]++;
-      seg.pos += n;
-    }
-    assert.ok(guard < 1e6, 'simulation finished');
-    assertExactCover(segs, size);
-    // KiB blocks at segment borders can legitimately be touched by two segments, so compare byte totals instead
-    assert.equal(downloadedBytes(segs), size);
   });
 });
 
 describe('validateSegments', () => {
   it('accepts a good list', () => {
-    assert.ok(validateSegments(splitInitial(10 * MiB, 4), 10 * MiB));
+    assert.ok(validateSegments(whole(10 * MiB), 10 * MiB));
     assert.ok(validateSegments([], 0));
   });
   it('rejects gaps, overlaps, wrong totals and bad pos', () => {

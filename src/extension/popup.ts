@@ -1,14 +1,17 @@
 /**
- * Popup page. Shows the app status, the capture switch, the 5-minute pause, the per-site cookie
- * permissions (grant and revoke) and the capture rules. Everything that is text from the browser or a
+ * Popup page. Shows the app status, the capture switch, the 5-minute pause, and folded away the per-site cookie
+ * permissions (grant and revoke) and the capture rules. It speaks the browser's language. Everything that is text from the browser or a
  * site goes into the page with textContent. Permission requests are made straight from the click that
  * asks for them, because the browser only allows that with a user gesture.
  */
 import { defaultCaptureSettings, isHttpUrl, PAUSE_MINUTES, parseExtensionList, pauseMinutesLeft, sanitizeSettings } from './capture.ts';
 import type { CaptureSettings } from './capture.ts';
+import { icon } from '../renderer/icons.ts';
 import { originFromPattern, originOf, originPattern } from './cookies.ts';
-import { classifyReply, NATIVE_HOST_NAME, outcomeText } from './native.ts';
+import { classifyReply, NATIVE_HOST_NAME } from './native.ts';
 import type { NativeOutcome } from './native.ts';
+import { pauseLeft, POPUP_STRINGS, popupLanguage, STATUS } from './strings.ts';
+import type { PopupKey } from './strings.ts';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 declare const chrome: any;
@@ -19,6 +22,17 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
   if (!e) throw new Error('missing element ' + id);
   return e as T;
 };
+
+const language = popupLanguage(String(chrome.i18n.getUILanguage()));
+const t = (k: PopupKey): string => POPUP_STRINGS[language][k];
+
+function applyLanguage(): void {
+  document.documentElement.lang = language;
+  document.documentElement.dir = language === 'ar' ? 'rtl' : 'ltr';
+  for (const e of document.querySelectorAll<HTMLElement>('[data-text]')) e.append(t(e.dataset.text as PopupKey));
+  for (const e of document.querySelectorAll<HTMLElement>('[data-label]')) e.setAttribute('aria-label', t(e.dataset.label as PopupKey));
+  for (const e of document.querySelectorAll('[data-chevron]')) e.prepend(icon('chevron', 16));
+}
 
 let settings: CaptureSettings = defaultCaptureSettings();
 
@@ -49,15 +63,14 @@ function sendNative(message: Record<string, unknown>): Promise<NativeOutcome> {
 
 async function refreshStatus(): Promise<void> {
   const o = await sendNative({ type: 'ping' });
-  const text = o.kind === 'ok' ? 'Sareea DL is running' : o.kind === 'app-not-running' ? 'Sareea DL is not running' : outcomeText(o);
-  $('statusText').textContent = text;
-  $('dot').className = 'dot ' + (o.kind === 'ok' ? 'ok' : 'bad');
+  $('statusText').textContent = t(STATUS[o.kind]);
+  $('dot').className = o.kind === 'ok' ? 'ok' : 'bad';
   $('openApp').hidden = o.kind === 'host-missing';
+  $('statusHint').hidden = o.kind !== 'host-missing';
   if (o.kind === 'ok') {
     void chrome.action.setBadgeText({ text: '' });
     void chrome.action.setTitle({ title: 'Sareea DL' });
   }
-  if (o.kind === 'host-missing') $('statusText').textContent = 'Browser integration is not installed. In Sareea DL open Settings and press "Install browser integration".';
 }
 
 $('openApp').addEventListener('click', () => {
@@ -70,10 +83,9 @@ function renderSwitches(): void {
   $<HTMLInputElement>('enabled').checked = settings.enabled;
   const left = pauseMinutesLeft(settings, Date.now());
   const pause = $<HTMLButtonElement>('pause');
-  pause.textContent = left > 0 ? 'Resume capture now' : `Pause capture for ${PAUSE_MINUTES} minutes`;
-  const note = $('pauseNote');
-  note.hidden = left === 0;
-  note.textContent = left > 0 ? `Paused: downloads go through the browser for about ${left} more minute(s).` : '';
+  pause.textContent = t(left > 0 ? 'resume' : 'pause');
+  $('pauseTitle').textContent = t(left > 0 ? 'paused' : 'pauseTitle');
+  $('pauseNote').textContent = left > 0 ? pauseLeft(t, left) : t('pauseHint');
   pause.disabled = !settings.enabled;
 }
 
@@ -90,12 +102,14 @@ $('pause').addEventListener('click', () => {
 function addListItem(list: HTMLElement, origin: string, label: string, onClick: () => void, primary = false): void {
   const li = document.createElement('li');
   const site = document.createElement('span');
-  site.className = 'site';
-  site.textContent = origin;
+  site.className = 'ltr';
+  const text = document.createElement('bdi');
+  text.textContent = origin;
+  site.append(text);
   site.title = origin;
   const btn = document.createElement('button');
   btn.type = 'button';
-  btn.className = 'btn' + (primary ? ' primary' : '');
+  btn.className = primary ? 'btn small primary' : 'btn small';
   btn.textContent = label;
   btn.addEventListener('click', onClick);
   li.append(site, btn);
@@ -114,6 +128,7 @@ async function grantedOrigins(): Promise<string[]> {
 
 function showSiteError(text: string | null): void {
   const e = $('siteError');
+  $('siteInput').setAttribute('aria-invalid', String(text !== null));
   e.hidden = text === null;
   e.textContent = text ?? '';
 }
@@ -122,14 +137,14 @@ function showSiteError(text: string | null): void {
 function allow(origin: string): void {
   showSiteError(null);
   const pattern = originPattern(origin);
-  if (!pattern) return showSiteError('That is not an http or https address.');
+  if (!pattern) return showSiteError(t('badSite'));
   chrome.permissions.request({ origins: [pattern] }).then(
     (granted: boolean) => {
-      if (!granted) showSiteError('The browser did not grant it.');
+      if (!granted) showSiteError(t('notGranted'));
       else if (settings.declinedOrigins.includes(origin)) void saveSettings({ declinedOrigins: settings.declinedOrigins.filter((o) => o !== origin) });
       void renderSites();
     },
-    () => showSiteError('The browser did not grant it.'),
+    () => showSiteError(t('notGranted')),
   );
 }
 
@@ -146,11 +161,11 @@ async function renderSites(): Promise<void> {
 
   const recentList = $('recent');
   recentList.replaceChildren();
-  for (const o of recent) addListItem(recentList, o, 'Allow sign-in cookies', () => allow(o), true);
+  for (const o of recent) addListItem(recentList, o, t('allow'), () => allow(o), true);
 
   const grantedList = $('granted');
   grantedList.replaceChildren();
-  for (const o of granted) addListItem(grantedList, o, 'Revoke', () => revoke(o));
+  for (const o of granted) addListItem(grantedList, o, t('revoke'), () => revoke(o));
   $('noGranted').hidden = granted.length > 0;
 }
 
@@ -159,7 +174,7 @@ $('addSite').addEventListener('submit', (e) => {
   let text = $<HTMLInputElement>('siteInput').value.trim();
   if (text && !/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) text = 'https://' + text;
   const origin = isHttpUrl(text) ? originOf(text) : null;
-  if (!origin) return showSiteError('Enter a site address such as https://example.com');
+  if (!origin) return showSiteError(t('badSite'));
   $<HTMLInputElement>('siteInput').value = '';
   allow(origin);
 });
@@ -190,6 +205,7 @@ $('resetRules').addEventListener('click', () => {
 // -------------------------------------------------------------------- start
 
 void (async () => {
+  applyLanguage();
   await loadSettings();
   renderSwitches();
   renderRules();

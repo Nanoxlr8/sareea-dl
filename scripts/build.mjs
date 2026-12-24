@@ -15,7 +15,7 @@ import { buildHost } from './build-host.mjs';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const at = (...p) => path.join(root, ...p);
 
-/** The browser extension: two bundled scripts plus the static files. Output: dist/extension (loadable as-is). */
+/** The browser extension: two bundled scripts, the popup's style (it uses the app's tokens and controls) and the static files. Output: dist/extension (loadable as-is). */
 export async function buildExtension(outDir = at('dist')) {
   const out = path.join(outDir, 'extension');
   fs.rmSync(out, { recursive: true, force: true });
@@ -24,13 +24,13 @@ export async function buildExtension(outDir = at('dist')) {
     bundle: true,
     platform: 'browser',
     format: 'iife',
-    target: 'chrome110',
+    target: 'chrome123',
     legalComments: 'none',
     logLevel: 'warning',
   };
   await build({ ...common, entryPoints: [at('src/extension/background.ts')], outfile: path.join(out, 'background.js') });
-  await build({ ...common, entryPoints: [at('src/extension/popup.ts')], outfile: path.join(out, 'popup.js') });
-  for (const f of ['manifest.json', 'popup.html', 'popup.css']) fs.copyFileSync(at('extension', f), path.join(out, f));
+  await build({ ...common, entryPoints: [at('src/extension/popup.ts'), at('extension/popup.css')], outdir: out, entryNames: '[name]' });
+  for (const f of ['manifest.json', 'popup.html']) fs.copyFileSync(at('extension', f), path.join(out, f));
   fs.cpSync(at('extension', 'icons'), path.join(out, 'icons'), { recursive: true });
 }
 
@@ -39,7 +39,27 @@ export const FLAVOURS = {
   test: { dir: 'dist-test', hooks: true },
 };
 
-/** The app itself (main, preload, renderer) into `outDir`, for one flavour. esbuild only, no host, no extension. */
+/** The pages of the two windows: app.js and mini.js, one styles.css for both. `hooks` adds the ?mock data (test flavour only). */
+export async function buildRenderer(outDir, hooks) {
+  await build({
+    entryPoints: { app: at('src/renderer/main.ts'), mini: at('src/renderer/mini.ts'), styles: at('src/renderer/styles.css') },
+    outdir: outDir,
+    bundle: true,
+    platform: 'browser',
+    format: 'iife',
+    target: 'chrome130',
+    legalComments: 'none',
+    logLevel: 'warning',
+    define: { __SAREEA_TEST_HOOKS__: String(hooks) },
+    minifySyntax: !hooks,
+  });
+  for (const f of ['index.html', 'mini.html']) fs.copyFileSync(at('src/renderer', f), path.join(outDir, f));
+}
+
+/**
+ * The app itself (main, preload, renderer) into `outDir`, for one flavour. esbuild only, no host, no extension.
+ * @param {{ flavour?: string, outDir?: string }} [options]
+ */
 export async function buildApp({ flavour = 'release', outDir } = {}) {
   const f = FLAVOURS[flavour];
   if (!f) throw new Error(`unknown build flavour: ${flavour}`);
@@ -63,18 +83,7 @@ export async function buildApp({ flavour = 'release', outDir } = {}) {
 
   await build({ ...node, entryPoints: [at('src/main/main.ts')], outfile: path.join(dir, 'main.cjs'), loader: { '.png': 'binary' } });
   await build({ ...node, entryPoints: [at('src/main/preload.ts')], outfile: path.join(dir, 'preload.cjs') });
-  await build({
-    entryPoints: [at('src/renderer/main.ts')],
-    outfile: path.join(dir, 'renderer', 'app.js'),
-    bundle: true,
-    platform: 'browser',
-    format: 'iife',
-    target: 'chrome130',
-    legalComments: 'none',
-    logLevel: 'warning',
-  });
-  fs.copyFileSync(at('src/renderer/index.html'), path.join(dir, 'renderer', 'index.html'));
-  fs.copyFileSync(at('src/renderer/styles.css'), path.join(dir, 'renderer', 'styles.css'));
+  await buildRenderer(path.join(dir, 'renderer'), f.hooks);
   return dir;
 }
 
@@ -84,7 +93,8 @@ export async function buildAll({ flavour = 'release' } = {}) {
   if (!f) throw new Error(`unknown build flavour: ${flavour}`);
   const outDir = await buildApp({ flavour });
   await buildExtension(outDir);
-  buildHost(path.join(outDir, 'host', 'sareea-dl-host.exe'), { testHooks: f.hooks });
+  // the C# compiler comes with Windows; elsewhere the app runs without the browser host (development only)
+  if (process.platform === 'win32') buildHost(path.join(outDir, 'host', 'sareea-dl-host.exe'), { testHooks: f.hooks });
   if (flavour === 'test') {
     // lets `electron dist-test` start the test flavour straight from the folder (npm start)
     const pkg = JSON.parse(fs.readFileSync(at('package.json'), 'utf8'));

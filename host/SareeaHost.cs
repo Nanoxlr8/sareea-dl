@@ -43,7 +43,7 @@ static class Program
     static int StartupWaitMs = 5000;
     static int ReplyTimeoutMs = 20000;
 
-    static readonly string[] AddFields = new string[] { "type", "url", "fileName", "referrer", "pageUrl", "headers" };
+    static readonly string[] AddFields = new string[] { "type", "url", "fileName", "referrer", "pageUrl", "headers", "finalUrl", "mime", "totalBytes" };
 
     static int Main(string[] args)
     {

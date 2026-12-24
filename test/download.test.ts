@@ -3,13 +3,15 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Download, Limiter } from '../src/index.ts';
-import type { ProgressInfo, WarningInfo } from '../src/index.ts';
+import type { DoneInfo, DownloadError, ProgressInfo, WarningInfo } from '../src/index.ts';
 import { makeBuffer, rmDir, sha256, startServer, tmpDir, waitFor } from './helpers.ts';
 import type { TestServer } from './helpers.ts';
 
 const MiB = 1024 * 1024;
 const BIG = makeBuffer(20 * MiB, 7);
 const BIG_SHA = sha256(BIG);
+/** The first connection may read a little past the point where the next piece begins. */
+const ONE_READ = 64 * 1024;
 const FAST = { retryBaseDelayMs: 5 };
 
 function readFinal(p: string | null): Buffer {
@@ -43,11 +45,11 @@ describe('Download', () => {
     d.on('progress', (p: ProgressInfo) => {
       if (p.segments.length > 1) sawParallel = true;
     });
-    const doneEvent = waitFor<{ path: string; sha256: string }>(d, 'done');
+    const doneEvent = waitFor<DoneInfo>(d, 'done');
     assert.equal(await d.start(), 'done');
     const info = await doneEvent;
     assert.equal(d.mode, 'multi');
-    assert.equal(info.sha256, BIG_SHA);
+    assert.equal(info.sha256, null, 'nobody asked for a hash');
     assert.equal(path.basename(info.path), 'file1.bin');
     assert.equal(sha256(readFinal(info.path)), BIG_SHA);
     assert.deepEqual(fs.readdirSync(dir), ['file1.bin'], 'part file and sidecar are cleaned up');
@@ -80,12 +82,7 @@ describe('Download', () => {
     assert.equal(d.resumable, false);
     assert.ok(warnings.some((w) => w.code === 'single-connection'), 'tells the user resume is unavailable');
     assert.equal(sha256(readFinal(d.path)), BIG_SHA);
-    const fullGets = server.requests.filter((r) => r.method === 'GET' && !r.range);
-    assert.equal(fullGets.length, 1, 'exactly one full-file GET');
-    assert.ok(
-      server.requests.filter((r) => r.method === 'GET' && r.range).every((r) => r.range === 'bytes=0-0'),
-      'only the 1-byte probe used Range',
-    );
+    assert.equal(server.requests.length, 1, 'one request, which is the probe and the download');
   });
 
   it('3. sockets killed midway: retries succeed, correct bytes', async () => {
@@ -101,7 +98,7 @@ describe('Download', () => {
     const server = await track({ buffer: BIG });
     const dir = newDir();
     const url = `${server.url}/resume.bin`;
-    const first = new Download({ url, dir, connections: 8, limiter: new Limiter(8 * MiB), ...FAST });
+    const first = new Download({ url, dir, connections: 8, limiters: [new Limiter(8 * MiB)], ...FAST });
     const enough = waitFor<ProgressInfo>(first, 'progress', (p) => p.downloaded >= 6 * MiB);
     const run1 = first.start();
     await enough;
@@ -120,7 +117,7 @@ describe('Download', () => {
     assert.equal(await second.start(), 'done');
     assert.deepEqual(warnings, [], 'a clean resume warns about nothing');
     assert.ok(
-      second.stats.bytesFetched <= BIG.length - sidecar.downloaded,
+      second.stats.bytesFetched <= BIG.length - sidecar.downloaded + 8 * ONE_READ, // each connection may lose one read when another takes over its end
       `fetched ${second.stats.bytesFetched}, but only ${BIG.length - sidecar.downloaded} were missing`,
     );
     assert.ok(second.stats.bytesFetched < BIG.length);
@@ -128,26 +125,28 @@ describe('Download', () => {
     assert.deepEqual(fs.readdirSync(dir), ['resume.bin']);
   });
 
-  it('5. ETag changes between pause and resume: restarts from zero, warns, final bytes are the new file', async () => {
+  it('5. another file behind the link after a pause: stops and keeps the partial data', async () => {
     const server = await track({ buffer: BIG, etag: '"v1"' });
     const dir = newDir();
     const url = `${server.url}/changing.bin`;
-    const first = new Download({ url, dir, connections: 8, limiter: new Limiter(8 * MiB), ...FAST });
+    const first = new Download({ url, dir, connections: 8, limiters: [new Limiter(8 * MiB)], ...FAST });
     const enough = waitFor<ProgressInfo>(first, 'progress', (p) => p.downloaded >= 4 * MiB);
     const run1 = first.start();
     await enough;
     await first.pause();
     await run1;
+    const had = first.getProgress().downloaded;
 
-    const NEW = makeBuffer(20 * MiB, 99);
-    server.setContent(NEW, '"v2"');
+    server.setContent(makeBuffer(20 * MiB, 99), '"v2"');
     const second = new Download({ url, dir, connections: 8, ...FAST });
-    const warnings: WarningInfo[] = [];
-    second.on('warning', (w: WarningInfo) => warnings.push(w));
-    assert.equal(await second.start(), 'done');
-    assert.ok(warnings.some((w) => w.code === 'remote-changed'), `warnings: ${JSON.stringify(warnings)}`);
-    assert.ok(second.stats.bytesFetched >= NEW.length, 'everything was fetched again');
-    assert.equal(sha256(readFinal(second.path)), sha256(NEW));
+    assert.equal(await second.start(), 'error');
+    assert.equal(second.error?.code, 'changed');
+
+    server.setContent(BIG, '"v1"');
+    const third = new Download({ url, dir, connections: 8, ...FAST });
+    assert.equal(await third.start(), 'done');
+    assert.ok(third.stats.bytesFetched <= BIG.length - had + 8 * ONE_READ);
+    assert.equal(sha256(readFinal(third.path)), BIG_SHA);
   });
 
   it('6. speed limit of 2 MiB/s on a 4 MiB file takes about 2 s', async () => {
@@ -155,7 +154,7 @@ describe('Download', () => {
     const server = await track({ buffer: small });
     const dir = newDir();
     const limiter = new Limiter(2 * MiB);
-    const d = new Download({ url: `${server.url}/slow.bin`, dir, connections: 4, limiter, ...FAST });
+    const d = new Download({ url: `${server.url}/slow.bin`, dir, connections: 4, limiters: [limiter], ...FAST });
     const t0 = performance.now();
     assert.equal(await d.start(), 'done');
     const secs = (performance.now() - t0) / 1000;
@@ -169,7 +168,7 @@ describe('Download', () => {
     const server = await track({ buffer: small });
     const dir = newDir();
     const limiter = new Limiter(512 * 1024);
-    const d = new Download({ url: `${server.url}/speedup.bin`, dir, connections: 4, limiter, ...FAST });
+    const d = new Download({ url: `${server.url}/speedup.bin`, dir, connections: 4, limiters: [limiter], ...FAST });
     const t0 = performance.now();
     const started = waitFor<ProgressInfo>(d, 'progress', (p) => p.downloaded > 0);
     const run = d.start();
@@ -180,46 +179,20 @@ describe('Download', () => {
     assert.equal(sha256(readFinal(d.path)), sha256(small));
   });
 
-  it('a 200 reply to a ranged request falls back to a single connection', async () => {
-    const small = makeBuffer(3 * MiB, 5);
-    // Advertises ranges but ignores them (only the HEAD / probe look honest).
-    const http = await import('node:http');
-    const srv = http.createServer((req, res) => {
-      const h = { 'Content-Length': String(small.length), 'Accept-Ranges': 'bytes', ETag: '"x"' };
-      res.writeHead(200, h);
-      if (req.method === 'HEAD') res.end();
-      else res.end(small);
-    });
-    await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r));
-    const port = (srv.address() as import('node:net').AddressInfo).port;
-    const dir = newDir();
-    const d = new Download({ url: `http://127.0.0.1:${port}/liar.bin`, dir, connections: 4, ...FAST });
-    const warnings: WarningInfo[] = [];
-    d.on('warning', (w: WarningInfo) => warnings.push(w));
-    try {
-      assert.equal(await d.start(), 'done');
-    } finally {
-      srv.closeAllConnections();
-      srv.close();
-    }
-    assert.ok(warnings.some((w) => w.code === 'ranges-ignored'));
-    assert.equal(d.mode, 'single');
-    assert.equal(sha256(readFinal(d.path)), sha256(small));
-  });
-
   it('checks expectedSha256 and deletes a corrupt result', async () => {
     const small = makeBuffer(1 * MiB, 6);
     const server = await track({ buffer: small });
     const dir = newDir();
     const bad = new Download({ url: `${server.url}/sum.bin`, dir, expectedSha256: '0'.repeat(64), ...FAST });
-    const errors: Error[] = [];
-    bad.on('error', (e: Error) => errors.push(e));
+    const errors: DownloadError[] = [];
+    bad.on('error', (e: DownloadError) => errors.push(e));
     assert.equal(await bad.start(), 'error');
-    assert.match(String(errors[0]?.message), /SHA-256 mismatch/);
+    assert.equal(errors[0]?.code, 'hash');
     assert.deepEqual(fs.readdirSync(dir), []);
 
     const good = new Download({ url: `${server.url}/sum.bin`, dir, expectedSha256: sha256(small).toUpperCase(), ...FAST });
     assert.equal(await good.start(), 'done');
+    assert.equal(good.sha256, sha256(small));
   });
 
   it('never overwrites: a second file with the same name gets "(1)"', async () => {
@@ -255,7 +228,7 @@ describe('Download', () => {
   it('cancel(true) removes the part file and sidecar', async () => {
     const server = await track({ buffer: BIG });
     const dir = newDir();
-    const d = new Download({ url: `${server.url}/cancel.bin`, dir, limiter: new Limiter(4 * MiB), ...FAST });
+    const d = new Download({ url: `${server.url}/cancel.bin`, dir, limiters: [new Limiter(4 * MiB)], ...FAST });
     const enough = waitFor<ProgressInfo>(d, 'progress', (p) => p.downloaded >= 1 * MiB);
     const run = d.start();
     await enough;

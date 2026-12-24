@@ -4,7 +4,7 @@
  * no I/O. The host itself is host/SareeaHost.cs; its constants are generated from this file.
  */
 import { createHash } from 'node:crypto';
-import path from 'node:path';
+import { rulesOf } from './paths.ts';
 
 export const HOST_NAME = 'com.sareea.dl';
 
@@ -44,7 +44,7 @@ export interface HostManifest {
 
 /** The JSON file the browsers read. `path` must be absolute; allowed_origins lists only our extension. */
 export function buildHostManifest(exePath: string): HostManifest {
-  if (!path.win32.isAbsolute(exePath)) throw new Error('the host path must be absolute');
+  if (!rulesOf(exePath).isAbsolute(exePath)) throw new Error('the host path must be absolute');
   return {
     name: HOST_NAME,
     description: 'Sareea DL browser integration',
@@ -59,7 +59,7 @@ export function serializeHostManifest(exePath: string): string {
 }
 
 export function hostManifestPath(dataDir: string): string {
-  return path.win32.join(dataDir, 'native-messaging', `${HOST_NAME}.json`);
+  return rulesOf(dataDir).join(dataDir, 'native-messaging', `${HOST_NAME}.json`);
 }
 
 /** Extension ID for a public key (SPKI DER, base64): sha256, first 16 bytes, hex digits 0-f mapped to a-p. */
@@ -74,7 +74,7 @@ export function extensionIdFromPublicKey(base64Key: string): string {
  */
 export function testDirFromEnv(env: Record<string, string | undefined>): string | null {
   const d = env.SAREEA_DL_TEST_DIR;
-  return d && path.win32.isAbsolute(d) ? d : null;
+  return d && rulesOf(d).isAbsolute(d) ? d : null;
 }
 
 export function pipeSuffixForTestDir(dir: string | null): string {

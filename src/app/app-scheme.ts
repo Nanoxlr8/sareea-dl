@@ -8,12 +8,13 @@
  * for it is the handler in main.ts, which maps it to the files of one folder (dist/renderer) and nothing else.
  */
 import path from 'node:path';
-import { isInsideDir } from './ipc.ts';
+import { isInsideDir, rulesOf } from './paths.ts';
 
 export const APP_SCHEME = 'app';
 export const APP_HOST = 'sareea';
 export const APP_ORIGIN = `${APP_SCHEME}://${APP_HOST}`;
 export const APP_INDEX_URL = `${APP_ORIGIN}/index.html`;
+export const APP_MINI_URL = `${APP_ORIGIN}/mini.html`;
 
 /** What the handler will serve, by extension. Anything else is refused even if the file exists. */
 const MIME: Record<string, string> = {
@@ -61,7 +62,7 @@ export function resolveAppRequest(requestUrl: string, rootDir: string): Resolved
 
   const mime = MIME[path.extname(segments[segments.length - 1]).toLowerCase()];
   if (!mime) return null;
-  const file = path.resolve(rootDir, ...segments);
-  if (!isInsideDir(file, rootDir) || file.toLowerCase() === path.resolve(rootDir).toLowerCase()) return null;
+  const file = rulesOf(rootDir).join(rootDir, ...segments);
+  if (!isInsideDir(file, rootDir)) return null;
   return { file, mime };
 }

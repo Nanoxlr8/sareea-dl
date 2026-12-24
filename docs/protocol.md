@@ -53,6 +53,9 @@ a time. A line longer than 64 KiB is answered with `line too long` and the conne
 | `fileName` | string | no | at most 255 characters, no control characters. A suggestion: the user can change it in the Add dialog. Characters Windows does not allow are replaced |
 | `referrer` | string | no | `http(s)` URL, at most 8192 characters. Sent as the `Referer` header |
 | `pageUrl` | string | no | `http(s)` URL, at most 8192 characters. Used as `Referer` when `referrer` is absent |
+| `finalUrl` | string | no | `http(s)` URL, at most 8192 characters. Where the browser ended up after redirects |
+| `mime` | string | no | at most 255 characters. The type the browser was told |
+| `totalBytes` | integer | no | the size the browser was told |
 | `headers.cookie` | string | no | at most 16384 characters; no control characters except tab (so no CR or LF) |
 | `headers.userAgent` | string | no | at most 512 characters; same character rule |
 
@@ -73,14 +76,15 @@ Rules that apply to every request:
 `id` is `null` when the request was so broken that its id could not be read. `error` is a short
 English text for logs, not for showing to users. It never contains the URL, a cookie or a header value.
 
-`ok: true` on an `add` means the app accepted the request: either the Add dialog is now open
-(default) or the download was queued (see below). It does not mean the download finished.
+`ok: true` on an `add` means the app has opened the link itself, would get the same file, and accepted it: either the Add
+dialog is now open (default) or the download was started (see below). Until then the browser must keep its own download. It does not mean the download finished.
 
 Error texts you can expect: `invalid JSON`, `request must be a JSON object`, `id must be a string
 (1-64 characters) or a non-negative integer`, `unsupported protocol version (expected 1)`, `type must
 be "add" or "ping"`, `unknown field <name>`, `unknown header field <name>`, `url is required`, `url is
 too long`, `only http and https links are supported`, `<field> is too long`, `<field> contains control
-characters`, `line too long`, `too many requests on one connection`, `duplicate`, `internal error`.
+characters`, `line too long`, `too many requests on one connection`, `internal error`,
+and the codes of `src/errors.ts` when the app would not get the file (`webPage`, `changed`, `expired`, `network`, ...).
 
 ## What the app does with an `add`
 
@@ -88,11 +92,14 @@ characters`, `line too long`, `too many requests on one connection`, `duplicate`
 2. Keeps the `Cookie`, `User-Agent` and `Referer` values **in memory only**, under a random token that
    lives for 10 minutes and is used by exactly one download. The token is the only thing the window ever
    sees (it learns that a cookie exists, never its value).
-3. Default: shows the Add dialog prefilled with the URL and file name. The user checks it and presses
-   Start now or Add to queue. The reply `ok: true` is sent as soon as the dialog is requested.
-4. With the setting **Start browser downloads without asking** on (off by default): probes the link,
-   adds the download to the default folder (category subfolder if enabled) and starts it. A link that
-   is already in the list answers `{ "ok": false, "error": "duplicate" }`.
+3. A link that is already downloading answers `ok: true` and nothing else happens. A stopped download with the same link, or with
+   the same name and size, takes the new link over and continues.
+4. Opens the link and compares size, type and name with what the browser sees. If the link was good for one use, `finalUrl` is
+   tried (without the cookie when it is another server). A sign-in page, another size or an error is a refusal, and the browser goes on
+   by itself. All this takes at most 15 seconds; the host waits 20.
+5. Default: shows the Add dialog prefilled with the URL and file name. With **Start browser downloads without asking** on (off by
+   default) it starts at once in the default folder (category subfolder if enabled). The opened response becomes the first
+   connection of the download.
 
 The cookie is never written to disk, never logged, and is dropped after the download is added.
 Consequence: if the app is restarted while such a download is paused, resuming it asks the server

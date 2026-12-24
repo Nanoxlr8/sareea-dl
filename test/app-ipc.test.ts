@@ -2,9 +2,11 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { APP_INDEX_URL } from '../src/app/app-scheme.ts';
 import {
-  isDirAllowed, isInsideDir, isTrustedSender, validateAddRequest, validateHttpUrl, validateIds, validateProbeRequest, validateRemoveRequest,
-  validateWatchId, MAX_IDS,
+  isTrustedSender, validateAddManyRequest, validateAddRequest, validateHttpUrl, validateIds, validateProbeRequest, validateRemoveRequest,
+  validateFlag, validateItemOptions, validatePassword, validateRenewRequest, validateReorderRequest, validateUndoToken, validateWatchId, validateWhenFinished, MAX_IDS,
 } from '../src/app/ipc.ts';
+import { MAX_LINKS } from '../src/app/links.ts';
+import { isDirAllowed, isInsideDir } from '../src/app/paths.ts';
 
 const ID1 = '3f2b8a3e-9c1d-4a52-8f10-0b9e7d4c1a11';
 const ID2 = '11111111-2222-3333-4444-555555555555';
@@ -108,6 +110,51 @@ describe('validateProbeRequest / validateRemoveRequest', () => {
     assert.ok(!validateRemoveRequest({ ids: [ID1], deleteFile: 'true' }).ok);
     assert.ok(!validateRemoveRequest({ ids: ['x'], deleteFile: false }).ok);
     assert.ok(!validateRemoveRequest({ ids: [ID1], deleteFile: false, more: 1 }).ok);
+  });
+});
+
+describe('requests of the new interface', () => {
+  const many = (over: Record<string, unknown> = {}) => ({
+    items: [{ url: 'https://a.com/1.zip', fileName: null }], dir: null, connections: 8, start: true, speedLimitKiBps: 0, expectedSha256: null, startAt: null, bridgeToken: null, ...over,
+  });
+  const two = [{ url: 'https://a.com/1', fileName: null }, { url: 'https://a.com/2', fileName: 'b.zip' }];
+  const HASH = 'AB'.repeat(32);
+
+  it('addMany', () => {
+    const r = validateAddManyRequest(many({ expectedSha256: HASH, bridgeToken: TOKEN, startAt: '2026-12-24T01:30:00+03:00', speedLimitKiBps: 500 }));
+    assert.ok(r.ok);
+    assert.equal(r.value.expectedSha256, HASH.toLowerCase());
+    assert.equal(r.value.startAt, '2026-12-23T22:30:00.000Z');
+    assert.ok(validateAddManyRequest(many({ items: two })).ok);
+    const bad = [
+      { items: [] }, { items: Array.from({ length: MAX_LINKS + 1 }, () => two[0]) }, { items: [{ url: 'file:///x', fileName: null }] }, { items: [{ url: 'https://a.com/x' }] },
+      { items: two, expectedSha256: HASH }, { items: two, bridgeToken: TOKEN }, { expectedSha256: 'abc' }, { speedLimitKiBps: -1 }, { startAt: 'tomorrow' },
+      { startAt: '2199-01-01T00:00:00Z' }, { connections: 17 }, { start: 1 }, { dir: '..\\x' }, { extra: 1 },
+    ];
+    for (const b of bad) assert.ok(!validateAddManyRequest(many(b)).ok, JSON.stringify(b).slice(0, 80));
+  });
+  it('renew, reorder, undo', () => {
+    assert.ok(validateRenewRequest({ id: ID1, url: 'https://a.com/x', bridgeToken: null }).ok);
+    assert.ok(!validateRenewRequest({ id: 'x', url: 'https://a.com/x', bridgeToken: null }).ok);
+    assert.ok(!validateRenewRequest({ id: ID1, url: 'ftp://a.com/x', bridgeToken: null }).ok);
+    assert.ok(validateReorderRequest({ ids: [ID1], before: ID2 }).ok);
+    assert.ok(validateReorderRequest({ ids: [ID1], before: null }).ok);
+    assert.ok(!validateReorderRequest({ ids: [ID1], before: 'end' }).ok);
+    assert.ok(!validateReorderRequest({ ids: [ID1] }).ok);
+    assert.ok(validateUndoToken(TOKEN).ok);
+    assert.ok(!validateUndoToken('').ok);
+  });
+  it('item options: any of them, nothing else', () => {
+    assert.deepEqual(validateItemOptions({ id: ID1, priority: 'high', startAt: null }), { ok: true, value: { id: ID1, priority: 'high', startAt: null } });
+    assert.ok(validateItemOptions({ id: ID1 }).ok);
+    for (const o of [{ priority: 'urgent' }, { connections: 0 }, { speedLimitKiBps: '5' }, { startAt: 5 }, { url: 'https://a.com' }]) assert.ok(!validateItemOptions({ id: ID1, ...o }).ok, JSON.stringify(o));
+  });
+  it('small values', () => {
+    for (const a of ['none', 'quit', 'sleep', 'shutdown']) assert.ok(validateWhenFinished(a).ok);
+    assert.ok(!validateWhenFinished('format').ok);
+    assert.ok(validateFlag(true).ok && !validateFlag('true').ok);
+    assert.ok(validatePassword('').ok && validatePassword('p:ss wörd').ok);
+    assert.ok(!validatePassword('a\nb').ok && !validatePassword('x'.repeat(300)).ok && !validatePassword(null).ok);
   });
 });
 

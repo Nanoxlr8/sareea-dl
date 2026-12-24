@@ -4,7 +4,7 @@
  *
  *  - preload.ts is bundled with esbuild and RUN against a fake `electron` module, so the channel of each exposed
  *    method is observed, not guessed from the text;
- *  - main.ts is read as text (it needs a real Electron to run) and checked block by block; the built release
+ *  - ipc-handlers.ts and windows.ts are read as text (they need a real Electron to run) and checked block by block; the built release
  *    bundle is checked as well, to see that bundling kept every channel a literal.
  */
 import { describe, it } from 'node:test';
@@ -17,7 +17,8 @@ import { build } from 'esbuild';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (...p: string[]) => fs.readFileSync(path.join(root, ...p), 'utf8').replace(/\r\n/g, '\n');
-const mainSrc = read('src', 'main', 'main.ts');
+const mainSrc = read('src', 'main', 'ipc-handlers.ts');
+const windowsSrc = read('src', 'main', 'windows.ts');
 const preloadSrc = read('src', 'main', 'preload.ts');
 const apiSrc = read('src', 'app', 'api.ts');
 
@@ -105,8 +106,8 @@ describe('preload: what the page can call', async () => {
     const declared = declaredApiMethods();
     assert.ok(declared.length >= 20, `parsed ${declared.length} methods from api.ts`);
     assert.deepEqual([...methods].sort(), [...declared].sort());
-    assert.equal(invokeMethods.length, 21);
-    assert.equal(eventMethods.length, 5);
+    assert.equal(invokeMethods.length, 34);
+    assert.equal(eventMethods.length, 8);
   });
 
   it('every request method invokes exactly one channel, and no two methods share one', () => {
@@ -138,7 +139,7 @@ describe('preload: what the page can call', async () => {
   it('the preload source uses only literal channel names (no map, no variable, no template)', () => {
     const code = preloadSrc.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
     const calls = [...code.matchAll(/ipcRenderer\.(invoke|on|removeListener|send|sendSync|once|postMessage)\(\s*(.{0,60})/g)];
-    assert.ok(calls.length >= 31, `found ${calls.length} ipcRenderer calls`);
+    assert.ok(calls.length >= 34 + 2 * 8, `found ${calls.length} ipcRenderer calls`);
     for (const c of calls) {
       assert.ok(['invoke', 'on', 'removeListener'].includes(c[1]), `ipcRenderer.${c[1]} is not allowed in the preload`);
       assert.match(c[2], /^'sareea:[A-Za-z:]+'/, `non-literal channel in: ${c[0]}`);
@@ -181,16 +182,21 @@ describe('preload: what the page can call', async () => {
       }
     });
 
-    it('the sender check really is isTrustedSender against the app:// page', () => {
-      assert.match(mainSrc, /function rejectUntrusted\(event: IpcMainInvokeEvent, channel: string\): Result \| null \{\n {2}if \(trusted\(event\)\) return null;/);
-      assert.match(mainSrc, /function trusted\(event: IpcMainInvokeEvent\): boolean \{[\s\S]*?return isTrustedSender\(frame\.url, APP_INDEX_URL\);/);
-      assert.match(mainSrc, /event\.sender !== win\.webContents/);
-      assert.match(mainSrc, /frame !== event\.sender\.mainFrame/);
+    it('the sender check really is isTrustedSender against the page of the window that asks', () => {
+      assert.match(mainSrc, /function rejectUntrusted\(event: IpcMainInvokeEvent, channel: string\): Result \| null \{\n {4}if \(trusted\(event, channel\)\) return null;/);
+      assert.match(mainSrc, /if \(!frame \|\| frame !== event\.sender\.mainFrame\) return false;/);
+      assert.match(mainSrc, /if \(event\.sender === shell\.mainPage\(\)\) return isTrustedSender\(frame\.url, APP_INDEX_URL\);/);
+      assert.match(mainSrc, /if \(event\.sender === shell\.miniPage\(\)\) return MINI_CHANNELS\.has\(channel\) && isTrustedSender\(frame\.url, APP_MINI_URL\);\n {4}return false;/);
+    });
+
+    it('the mini window can ask for no more than it needs', () => {
+      const list = [...(/MINI_CHANNELS = new Set\(\[([^\]]+)\]/.exec(mainSrc)?.[1] ?? '').matchAll(/'sareea:(\w+)'/g)].map((m) => m[1]);
+      assert.deepEqual(list.sort(), ['cancelCountdown', 'getState', 'ready', 'showMain', 'showMini', 'startQueue', 'stopQueue']);
     });
 
     it('events main sends to the window use the same literal channels the preload listens on', () => {
-      const sends = [...mainSrc.matchAll(/\.send\(\s*(.{0,20})/g)].map((m) => m[1]);
-      assert.equal(sends.length, 5);
+      const sends = [...windowsSrc.matchAll(/\bc\.send\((.{0,40})/g)].map((m) => m[1]);
+      assert.equal(sends.length, 8);
       for (const s of sends) assert.match(s, /^'sareea:ev:[A-Za-z]+'/);
       const sent = new Set(sends.map((s) => /'(sareea:ev:[A-Za-z]+)'/.exec(s)?.[1]));
       const listened = new Set(eventMethods.map((m) => (seen.listens.get(m) ?? [])[0]));
@@ -198,7 +204,7 @@ describe('preload: what the page can call', async () => {
     });
   });
 
-  it('the bundled release main process keeps all 21 handlers as literal channels', async () => {
+  it('the bundled release main process keeps all 34 handlers as literal channels', async () => {
     const out = await build({
       entryPoints: [path.join(root, 'src', 'main', 'main.ts')],
       bundle: true,
@@ -215,8 +221,8 @@ describe('preload: what the page can call', async () => {
     const code = out.outputFiles[0].text;
     const handles = [...code.matchAll(/ipcMain\.handle\(/g)].length;
     const literal = handlerBlocks(code, '"');
-    assert.equal(handles, 21);
-    assert.equal(literal.length, 21, 'every handle() in the bundle has a literal channel');
+    assert.equal(handles, 34);
+    assert.equal(literal.length, 34, 'every handle() in the bundle has a literal channel');
     assert.deepEqual(
       literal.map((b) => b.channel).sort(),
       invokeMethods.map((m) => (seen.invokes.get(m) ?? [])[0]).sort(),
