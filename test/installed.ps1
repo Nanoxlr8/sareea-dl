@@ -5,8 +5,6 @@
 param([Parameter(Mandatory)][string]$Setup)
 $ErrorActionPreference = 'Stop'
 
-$folder = Join-Path $env:LOCALAPPDATA 'Programs\sareea-dl'
-$exe = Join-Path $folder 'Sareea DL.exe'
 $data = Join-Path $env:APPDATA 'Sareea DL'
 $settings = Join-Path $data 'settings.json'
 $runs = Join-Path $data 'logs\runs.log'
@@ -124,6 +122,10 @@ try {
   $site = Get-Content (Join-Path $work 'url')
 
   Assert ((Invoke-Program $Setup '/S') -eq 0) 'the installer succeeds'
+  $entry = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object { $_.DisplayName -like 'Sareea DL*' }
+  $folder = Split-Path ($entry.UninstallString -replace '^"([^"]+)".*', '$1')
+  $exe = Join-Path $folder 'Sareea DL.exe'
+  Write-Host "installed in $folder, $($entry.DisplayName)"
   foreach ($file in $exe, (Join-Path $folder 'sareea-dl-host.exe'), (Join-Path $folder 'resources\extension\manifest.json')) { Assert (Test-Path $file) "$file is installed" }
   Assert (!(Get-All)) 'a silent first install starts nothing'
 

@@ -117,7 +117,7 @@ describe('Download', () => {
     assert.equal(await second.start(), 'done');
     assert.deepEqual(warnings, [], 'a clean resume warns about nothing');
     assert.ok(
-      second.stats.bytesFetched <= BIG.length - sidecar.downloaded + ONE_READ,
+      second.stats.bytesFetched <= BIG.length - sidecar.downloaded + 8 * ONE_READ, // each connection may lose one read when another takes over its end
       `fetched ${second.stats.bytesFetched}, but only ${BIG.length - sidecar.downloaded} were missing`,
     );
     assert.ok(second.stats.bytesFetched < BIG.length);

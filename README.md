@@ -43,14 +43,15 @@ Sareea DL keeps the speed and drops the trust problem.
 | | |
 |---|---|
 | **Multi-connection downloads** | 1 to 16 connections per file, dynamic segmentation with work stealing, every `206` reply validated against its `Content-Range` |
-| **Pause and resume** | Survives restarts. Resumes from the saved segments, or restarts cleanly when the ETag, date or size changed (`remote-changed`) |
-| **Retries** | Exponential back-off (0.5 s up to 30 s), honours `Retry-After`, retries stalls, 5xx, 429 and 408 per segment |
-| **Speed limiter** | One global limit in KB/s, changeable while downloads run |
+| **Pause and resume** | Survives restarts. Resumes from the saved segments, and never mixes two versions: when the file on the server is another one it stops, keeps the data and asks. A link that expired can be renewed without losing anything |
+| **Retries** | Waits for a network or server that is away and goes on by itself (0.5 s up to 60 s between tries, honours `Retry-After`), and learns how many connections a server allows |
+| **Speed limiter** | For everything together and for one file, changeable while downloads run, with quiet hours |
 | **Queue** | Up to 10 simultaneous downloads, "Add to queue", Start queue and Stop queue |
 | **Library** | Views for running, queued, finished and failed files and for each file type, search with filters, optional sub-folders by type |
 | **Details** | Which parts of the file have arrived, a live speed graph, a speed limit and connections for one file, SHA-256 |
 | **Plain answers** | A failed download says what went wrong in one sentence and offers the button that fixes it, for example Renew link |
 | **Fast to use** | Paste many links or a range such as `part[01-20].zip`, Undo after removing, a command list on `Ctrl+K`, full keyboard control, a mini window |
+| **Always there** | Starts with Windows (a setting) and comes back within five minutes after a crash, a hang or a kill, but stays away after Quit. `logs\runs.log` says why it ended each time |
 | **Tray and notifications** | Closes to the tray, notifies when a download completes, quits cleanly and saves first |
 | **Clipboard watch** | Optionally offers to download links to downloadable file types when you copy them |
 | **English and Arabic** | Full right-to-left Arabic layout, light and dark theme |
