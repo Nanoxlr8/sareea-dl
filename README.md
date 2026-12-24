@@ -143,7 +143,7 @@ runs, step by step (probe, resume check, segments, validation, retry, finish) ar
 
 ## Install and build from source
 
-**Easiest:** download the installer or the portable zip from [Releases](https://github.com/Nanoxlr8/sareea-dl/releases/latest). The build is not code-signed yet, so Windows SmartScreen may warn on first run (More info → Run anyway).
+**Easiest:** signed in to GitHub, open the newest green run on the [CI page](https://github.com/Nanoxlr8/sareea-dl/actions/workflows/ci.yml?query=is%3Asuccess) and download **sareea-dl** under *Artifacts*. It holds the installer, the portable zip and their checksums. [Releases](https://github.com/Nanoxlr8/sareea-dl/releases) still has 0.1.0, the version before the rebuild. The build is not code-signed yet, so Windows SmartScreen may warn on first run (More info → Run anyway).
 
 To build it yourself instead: You need Windows 10 or 11 (x64),
 Node 24 or newer with npm, and Git. The native host is compiled with `csc.exe`, which ships with the .NET Framework 4 on every
