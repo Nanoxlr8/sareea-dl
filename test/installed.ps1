@@ -195,14 +195,8 @@ try {
   $all = $bar.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition)
   $arrow = $all | Where-Object { $_.Current.Name -match 'hidden icons' } | Select-Object -First 1
   if ($arrow) { Invoke-Click $arrow; Start-Sleep 2 }
-  $icon = $null
-  $islands = $Auto::RootElement.FindAll('Children', [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.ClassName -match 'Overflow|Shell_TrayWnd' }
-  foreach ($island in $islands) {
-    foreach ($e in $island.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition)) {
-      Write-Host "  $($island.Current.ClassName): [$($e.Current.ControlType.ProgrammaticName)] $($e.Current.Name)"
-      if ($e.Current.Name -like 'Sareea DL*' -and $island.Current.ClassName -match 'Overflow') { $icon = $e }
-    }
-  }
+  $flyout = $Auto::RootElement.FindFirst('Children', (New-Object System.Windows.Automation.PropertyCondition $Auto::ClassNameProperty, 'TopLevelWindowForOverflowXamlIsland'))
+  $icon = $flyout.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -like '*Sareea DL*' } | Select-Object -First 1
   Assert ($null -ne $icon) 'the icon is next to the clock'
   Write-Host "tray: $($icon.Current.Name)"
   Invoke-Click $icon -Right
