@@ -237,6 +237,7 @@ try {
   Assert ((Test-Path $settings) -and (& $file)) 'settings and downloads are kept'
 } finally {
   if ($server) { Stop-Process -Id $server.Id -Force -ErrorAction Ignore }
+  Get-CimInstance Win32_Process -Filter "Name='Sareea DL.exe'" | ForEach-Object { Write-Host "left: $($_.ProcessId) from $($_.ParentProcessId), $($_.CreationDate), $($_.CommandLine)" }
   Write-Host '--- runs.log'
   Get-Content $runs -ErrorAction Ignore
   Write-Host '--- the app''s log'

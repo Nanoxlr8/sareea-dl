@@ -18,7 +18,7 @@ const fresh = (): string => fs.mkdtempSync(path.join(work, 'd-'));
 describe('keep-alive task', () => {
   it('starts the app hidden every five minutes, on battery too, without a time limit', () => {
     const x = taskXml('C:\\Tom & <Co>\\Sareea DL.exe');
-    for (const part of ['<Interval>PT5M</Interval>', '<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>', '<DisallowStartIfOnBatteries>false', '<MultipleInstancesPolicy>IgnoreNew', '<Command>C:\\Tom &amp; &lt;Co&gt;\\Sareea DL.exe</Command>', '<Arguments>--keep-alive</Arguments>']) assert.ok(x.includes(part), part);
+    for (const part of ['<Interval>PT5M</Interval>', '<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>', '<DisallowStartIfOnBatteries>false', '<MultipleInstancesPolicy>Parallel', '<Command>C:\\Tom &amp; &lt;Co&gt;\\Sareea DL.exe</Command>', '<Arguments>--keep-alive</Arguments>']) assert.ok(x.includes(part), part);
   });
 
   it('is made from a UTF-16 file that does not stay behind, and is removed only when there is one', async () => {

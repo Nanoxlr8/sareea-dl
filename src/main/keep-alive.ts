@@ -15,7 +15,10 @@ export const KEEP_ALIVE_SWITCH = '--keep-alive';
 
 const xml = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-/** No time limit and normal priority, because the process the task starts may stay as the app itself. */
+/**
+ * No time limit and normal priority, because the process the task starts may stay as the app itself. Then the task counts as
+ * running, so it has to be allowed to start another copy next to it: that one finds out whether the first still answers.
+ */
 export function taskXml(exe: string): string {
   return `<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
@@ -33,7 +36,7 @@ export function taskXml(exe: string): string {
     </TimeTrigger>
   </Triggers>
   <Settings>
-    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <MultipleInstancesPolicy>Parallel</MultipleInstancesPolicy>
     <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
     <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
     <StartWhenAvailable>true</StartWhenAvailable>
