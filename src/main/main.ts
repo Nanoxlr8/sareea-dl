@@ -110,8 +110,8 @@ if (!SELF_TEST && !SHOWCASE) {
 const runs = new RunLog(path.join(dataDir, 'logs'));
 // The scheduled task looks every few minutes, but somebody who quit on purpose is left alone until the next sign-in.
 if (startReason === 'keep-alive' && runs.quitByUser) process.exit(0);
-if (replacedHung) runs.note('the app hung and was ended');
 runs.start(startReason, app.getVersion());
+if (replacedHung) runs.note('the last run hung and was ended');
 lifeSign.claim();
 // A graphics driver that keeps failing takes the whole app with it in the end: draw without it this time.
 if (runs.gpuFailures >= 3) {
