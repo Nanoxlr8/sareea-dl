@@ -51,7 +51,7 @@ describe('when finished', () => {
     assert.deepEqual(log, [], 'nothing was running');
     f.update(true);
     f.update(false);
-    await wait(200);
+    for (let i = 0; i < 100 && f.action !== 'none'; i++) await wait(50); // the clock of Windows ticks every 15 ms
     assert.deepEqual([log[0], log[59], log.slice(-3)], ['60', '1', ['off', 'reset', 'sleep']]);
     assert.equal(f.action, 'none');
     f.update(true);
