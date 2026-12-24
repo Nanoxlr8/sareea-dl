@@ -37,7 +37,7 @@ async function startServer(data: Buffer): Promise<{ base: string; close(): void 
     });
     let at = from;
     const timer = setInterval(() => {
-      const end = Math.min(at + 32 * 1024, to + 1);
+      const end = Math.min(at + 12 * 1024, to + 1);
       if (res.writableLength < 256 * 1024) {
         res.write(data.subarray(at, end));
         at = end;
