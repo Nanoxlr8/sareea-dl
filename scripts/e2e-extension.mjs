@@ -350,7 +350,7 @@ async function scenarioHostMissing(b) {
   check('1. download carries on in the browser when the host is missing', got, got ? `${Date.now() - t0} ms` : 'no file');
   if (got) check('1. the browser file is byte-exact', sha256(fs.readFileSync(path.join(chromeDl, got))) === sha256(FILES.a.buf));
   const badge = await badgeOf(popup);
-  check('1. badge says the integration is missing', badge.text === '!' && /not installed/i.test(badge.title), JSON.stringify(badge));
+  check('1. badge says the integration is missing', badge.text === '!' && /not connected/i.test(badge.title), JSON.stringify(badge));
   const st = await extEval(popup.cdp, 'new Promise(r => chrome.runtime.sendNativeMessage("com.sareea.dl", {type:"ping"}, (x) => r({ x: x ?? null, err: chrome.runtime.lastError ? chrome.runtime.lastError.message : null })))');
   check('1. Chrome reports the host as not found', /not found/i.test(st.err ?? ''), st.err);
   check('1. the app was not started', appPids().filter((p) => !appBefore.has(p)).length === 0);

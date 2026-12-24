@@ -101,6 +101,14 @@ describe('the interface', { skip: browser ? false : 'no Chrome or Edge here; set
     noProblems();
   });
 
+  it('an Arabic name from the browser reads the same in the list and in its box, with the extension at the end', async () => {
+    await p.open('still&lang=ar');
+    await p.eval(`sareeaMock.prefill({ url: 'https://b.example.com/get/17', fileName: 'تقرير 2026.pdf' })`);
+    await p.until(`document.querySelector('#add[open] .nm')?.title === 'تقرير 2026.pdf'`);
+    await sleep(500);
+    assert.deepEqual(await p.eval(`(() => { const i = document.querySelector('#add .fname'); return [document.querySelector('#add .nm').title, i.value, i.dir, getComputedStyle(i).textAlign]; })()`), ['تقرير 2026.pdf', 'تقرير 2026.pdf', 'ltr', 'right']);
+    noProblems();
+  });
   it('a failed file says why and offers the fix; a link to another file is refused, a good one goes on', async () => {
     await p.open('still');
     await p.key('5', 'ctrl');

@@ -562,7 +562,7 @@ textarea.inp {
 }
 
 /* the name box itself is always left to right ([stem][.ext]); in Arabic it sits on the right */
-:root[dir='rtl'] .nm {
+:root[dir='rtl'] :is(.nm, .fname) {
   justify-content: flex-end;
 }
 

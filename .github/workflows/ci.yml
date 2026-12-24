@@ -66,6 +66,13 @@ jobs:
           if (!$p.WaitForExit(120000)) { throw 'the self-test does not end' }
           Get-Content "$env:RUNNER_TEMP\self-test.json"
           exit $p.ExitCode
+      - name: TEMP pictures
+        shell: pwsh
+        run: |
+          $p = Start-Process 'out-test/Sareea DL-win32-x64/Sareea DL.exe' "--self-test-showcase=$env:RUNNER_TEMP\shots" -PassThru
+          $null = $p.WaitForExit(200000)
+          foreach ($f in Get-ChildItem "$env:RUNNER_TEMP\shots\*.png") { $s = [Convert]::ToBase64String([IO.File]::ReadAllBytes($f)); $n = [Math]::Ceiling($s.Length / 8000)
+            for ($i = 0; $i -lt $n; $i++) { "@@IMG $($f.Name) $i $n " + $s.Substring($i * 8000, [Math]::Min(8000, $s.Length - $i * 8000)) } }
       - name: Install, use, kill, hang, quit, update and uninstall it
         shell: pwsh
         timeout-minutes: 20

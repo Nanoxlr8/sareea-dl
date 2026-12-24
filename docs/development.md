@@ -13,7 +13,7 @@ esbuild, so Electron does not need to strip types. Building (not running) the na
 
 ```
 npm install                    # once: electron, esbuild, @electron/packager
-npm test                       # 431 tests (engine, app logic, interface, IPC audit, build flavours, bridge, extension logic, native host), about a minute
+npm test                       # 432 tests (engine, app logic, interface, IPC audit, build flavours, bridge, extension logic, native host), about a minute
 npm start                      # build the TEST flavour (dist-test/), then open the desktop app
 npm start -- --self-test       # same, then prove an end-to-end download through the app and quit
 npm run build                  # esbuild, RELEASE flavour -> dist/ (main.cjs, preload.cjs, renderer/, extension/, host/)

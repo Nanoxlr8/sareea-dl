@@ -62,9 +62,9 @@ export function openAdd(o: { text?: string; prefill?: AddPrefill } = {}): void {
   list.setAttribute('role', 'group');
   list.setAttribute('aria-label', t('add.links'));
 
-  const name = h('input', 'inp');
+  const name = h('input', 'inp fname');
   name.type = 'text';
-  name.dir = 'auto';
+  name.dir = 'ltr'; // as in the list: the extension of an Arabic name stays at the end
   name.spellcheck = false;
   name.maxLength = 255;
   /** The name follows the link until it is typed over. */
@@ -124,6 +124,9 @@ export function openAdd(o: { text?: string; prefill?: AddPrefill } = {}): void {
   const now = button('btn primary', 'all', t('add.now'), () => void submit(true));
 
   // ---- lines
+  /** The browser may know a better name than the link and the server. */
+  const nameOf = (line: Line): string => (line.url === prefill?.url ? prefill.fileName : null) ?? line.info?.fileName ?? nameFromUrl(line.url);
+
   function lineView(line: Line, single: boolean): HTMLElement {
     const tile = h('div', 'tile');
     const nm = h('div', 'nm');
@@ -142,7 +145,7 @@ export function openAdd(o: { text?: string; prefill?: AddPrefill } = {}): void {
     const el = single ? h('div', 'lk one', tile, mid) : h('label', 'lk', box, tile, mid);
     line.el = el;
     line.draw = () => {
-      const shown = line.info?.fileName ?? prefill?.fileName ?? nameFromUrl(line.url);
+      const shown = nameOf(line);
       const cat = categoryOf(shown);
       if (tile.dataset.c !== cat) {
         tile.dataset.c = cat;
@@ -183,7 +186,7 @@ export function openAdd(o: { text?: string; prefill?: AddPrefill } = {}): void {
     hint.hidden = lines.length > 0;
     nameField.hidden = !single;
     shaField.hidden = !single;
-    if (single) suggestName(lines[0].info?.fileName ?? prefill?.fileName ?? nameFromUrl(lines[0].url));
+    if (single) suggestName(nameOf(lines[0]));
     drawTotals();
     while (checking < PROBES_AT_ONCE && checkNext());
   }
@@ -214,7 +217,7 @@ export function openAdd(o: { text?: string; prefill?: AddPrefill } = {}): void {
     }
     if (!lines.includes(line)) return;
     line.draw();
-    if (lines.length === 1 && line.info) suggestName(prefill?.fileName ?? line.info.fileName);
+    if (lines.length === 1 && line.info) suggestName(nameOf(line));
     drawTotals();
   }
 
