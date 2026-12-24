@@ -23,6 +23,7 @@ import { ClipboardWatch } from './clipboard-watch.ts';
 import { COUNTDOWN_SECONDS } from './finish.ts';
 import { registerIpc } from './ipc-handlers.ts';
 import { KEEP_ALIVE_SWITCH, setKeepAlive, systemTaskRunner } from './keep-alive.ts';
+import { LifeSign, pause } from './life-sign.ts';
 import { Logger } from './logger.ts';
 import { Notices } from './notices.ts';
 import { Presence } from './presence.ts';
@@ -82,20 +83,36 @@ app.setPath(
   TEST_MODE?.userData ?? resolveUserDataDir({ exeDir: path.dirname(process.execPath), appDataDir: app.getPath('appData'), fileExists: (p) => fs.existsSync(p) }),
 );
 
-if (!SELF_TEST && !SHOWCASE) {
-  const alone = app.requestSingleInstanceLock(); // tells a running copy how this one was started (second-instance below)
-  if (argv.includes(QUIT_SWITCH)) {
-    const until = Date.now() + 15_000;
-    while (!app.requestSingleInstanceLock() && Date.now() < until) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
+const dataDir = app.getPath('userData');
+const lifeSign = new LifeSign(path.join(dataDir, 'logs'));
+let replacedHung = false;
+
+/** Is there no other copy (any more)? */
+function alone(ms: number): boolean {
+  const until = Date.now() + ms;
+  while (!app.requestSingleInstanceLock()) {
+    if (Date.now() >= until) return false;
+    pause(200);
   }
-  if (!alone || argv.includes(QUIT_SWITCH)) process.exit(0);
+  return true;
+}
+if (!SELF_TEST && !SHOWCASE) {
+  const before = lifeSign.stamp();
+  let first = app.requestSingleInstanceLock(); // tells a running copy how this one was started (second-instance below)
+  if (argv.includes(QUIT_SWITCH)) {
+    alone(15_000);
+    process.exit(0);
+  }
+  if (!first && lifeSign.endHung(before)) first = replacedHung = alone(15_000);
+  if (!first) process.exit(0);
 }
 
-const dataDir = app.getPath('userData');
 const runs = new RunLog(path.join(dataDir, 'logs'));
 // The scheduled task looks every few minutes, but somebody who quit on purpose is left alone until the next sign-in.
 if (startReason === 'keep-alive' && runs.quitByUser) process.exit(0);
+if (replacedHung) runs.note('the app hung and was ended');
 runs.start(startReason, app.getVersion());
+lifeSign.claim();
 // A graphics driver that keeps failing takes the whole app with it in the end: draw without it this time.
 if (runs.gpuFailures >= 3) {
   runs.note('hardware acceleration off, because the GPU process kept failing');
@@ -392,6 +409,7 @@ app.on('child-process-gone', (_e, d) => {
 });
 
 app.on('second-instance', (_e, args) => {
+  lifeSign.answer();
   if (args.includes(QUIT_SWITCH)) {
     exitReason = 'update';
     app.quit();

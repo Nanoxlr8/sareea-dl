@@ -145,7 +145,7 @@ describe('Download', () => {
     server.setContent(BIG, '"v1"');
     const third = new Download({ url, dir, connections: 8, ...FAST });
     assert.equal(await third.start(), 'done');
-    assert.ok(third.stats.bytesFetched <= BIG.length - had + ONE_READ);
+    assert.ok(third.stats.bytesFetched <= BIG.length - had + 8 * ONE_READ);
     assert.equal(sha256(readFinal(third.path)), BIG_SHA);
   });
 

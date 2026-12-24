@@ -163,6 +163,19 @@ describe('the app comes back', { skip: able ? false : 'no Electron or no screen 
     assert.equal(await ended(start('--quit')), 0);
   });
 
+  it('is replaced when it hangs', { timeout: 110_000, skip: windows ? 'Windows cannot stop a process this way; see installed.ps1' : false }, async () => {
+    const hung = start('--hidden');
+    await up();
+    hung.kill('SIGSTOP');
+    if (!windows) fs.rmSync(pipe, { force: true }); // as above: only Windows forgets the pipe of a dead process
+    const next = start('--keep-alive');
+    await until('the hung copy to be ended', () => hung.signalCode === 'SIGKILL' || hung.exitCode !== null, 90_000);
+    await until('the new copy to be in the log', () => /^start keep-alive/.test(runs().at(-1) ?? ''), 20_000);
+    await up();
+    assert.equal(next.exitCode, null);
+    assert.equal(await ended(start('--quit')), 0);
+  });
+
   it('stays away after the user quit, until the next sign-in', async () => {
     fs.appendFileSync(path.join(data, 'logs', 'runs.log'), 'x start manual 0.0.1\nx exit quit\n');
     assert.equal(await ended(start('--keep-alive')), 0);

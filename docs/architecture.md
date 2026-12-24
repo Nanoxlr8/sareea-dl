@@ -107,7 +107,8 @@ control and bidi characters, `<>:"/\|?*`, trailing dots, reserved device names, 
 * **Removing** takes the row away at once; partial data and files go after 8 seconds, so Undo is possible until then. Files go
   to the Recycle Bin. **Download again** keeps the row and starts from zero.
 * **Staying alive.** With "Start with Windows" on, a scheduled task of the user looks every 5 minutes whether the app runs. It is
-  the app's own exe with `--keep-alive`, which leaves at once when a copy runs or the user has quit. `logs\runs.log` says when
+  the app's own exe with `--keep-alive`, which leaves at once when a copy runs or the user has quit. A copy that hangs does
+  not answer it (`life-sign.ts`) and is ended and replaced after 40 seconds. `logs\runs.log` says when
   the app started and ended, and why, without links or file names.
 * **Folders.** With category subfolders on, the default folder gets `Compressed`, `Documents`, `Music`,
   `Programs`, `Video` or `General` (unknown types). A folder chosen with Browse is used as it is.

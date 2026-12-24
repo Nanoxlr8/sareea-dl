@@ -175,7 +175,7 @@ try {
     $null = [Win.Api]::NtSuspendProcess($hung.Handle)
     Start-Sleep 6
     Invoke-Check
-    Wait-For "the hanging app is replaced (window: $visible)" 90 { $now = Get-Main; $now -and $now.Id -ne $hung.Id }
+    Wait-For "the hanging app is replaced (window: $visible)" 110 { $now = Get-Main; $now -and $now.Id -ne $hung.Id }
     Wait-For 'and answers' 60 { Test-Answer }
   }
 

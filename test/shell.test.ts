@@ -1,9 +1,11 @@
 /** The parts around the windows that need no Electron: staying alive, the log of starts and ends, window places, the proxy. */
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { setKeepAlive, TASK_NAME, taskXml } from '../src/main/keep-alive.ts';
+import { LifeSign } from '../src/main/life-sign.ts';
 import { ProxyPassword, proxyFromPac, proxyRule } from '../src/main/proxy.ts';
 import { errorPlace, RunLog } from '../src/main/run-log.ts';
 import { fitBox, rateLimit, readWindowState } from '../src/main/window-state.ts';
@@ -45,6 +47,30 @@ describe('keep-alive task', () => {
   it('has the same name in the installer', () => {
     const nsh = fs.readFileSync(new URL('../build/installer.nsh', import.meta.url), 'utf8');
     assert.ok(nsh.includes(`/Delete /TN "${TASK_NAME}" /F`));
+  });
+});
+
+describe('life sign', () => {
+  it('ends nobody who answers, and nobody without a file', () => {
+    const dir = fresh();
+    const sign = new LifeSign(dir);
+    assert.equal(sign.endHung(sign.stamp(), 100), false);
+    sign.claim(); // this very process: it would not survive a mistake
+    const before = sign.stamp();
+    fs.utimesSync(path.join(dir, 'running'), new Date(), new Date(Date.now() + 5000));
+    assert.equal(sign.endHung(before, 100), false);
+    fs.writeFileSync(path.join(dir, 'running'), 'x');
+    assert.equal(sign.endHung(sign.stamp(), 100), false);
+  });
+
+  it('ends one who does not answer', async () => {
+    const dir = fresh();
+    const other = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30_000)'], { stdio: 'ignore' });
+    const gone = new Promise((r) => other.once('exit', r));
+    fs.writeFileSync(path.join(dir, 'running'), String(other.pid));
+    const sign = new LifeSign(dir);
+    assert.equal(sign.endHung(sign.stamp(), 300), true);
+    await gone;
   });
 });
 
