@@ -22,7 +22,7 @@
 * **Tray.** Closing the window hides it to the tray (setting); the first time a message says so. The menu has the state, Add links
   from the clipboard, Pause all or Resume all, the speed limit, the mini window, When finished, Settings and Quit. Quit pauses
   everything cleanly and saves first. A second launch just shows the running window.
-* **Start with Windows** starts the app hidden, and a scheduled task (`Sareea DL keep alive`) starts it again within five minutes
+* **Start with Windows** (on by default, except in the portable copy) starts the app hidden, and a scheduled task (`Sareea DL keep alive`) starts it again within five minutes
   when it stopped by itself. After Quit it stays away until the next sign-in or start.
 * **Taskbar.** Progress, yellow while waiting for the network, red after a failure until the window is looked at, and a Pause all /
   Resume all button on the thumbnail. The PC does not go to sleep while something downloads (setting).

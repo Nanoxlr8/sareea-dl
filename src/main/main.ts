@@ -42,7 +42,7 @@ import type { Settings } from '../app/settings.ts';
 import { translate } from '../app/strings.ts';
 import type { StringKey } from '../app/strings.ts';
 import { fileNameFromUrl } from '../filename.ts';
-import { resolveUserDataDir } from '../app/portable.ts';
+import { isPortable, resolveUserDataDir } from '../app/portable.ts';
 import { readTestMode } from '../app/test-hooks.ts';
 import type { TestMode } from '../app/test-hooks.ts';
 
@@ -446,6 +446,8 @@ function start(): void {
     userProfile: process.env.USERPROFILE ?? os.homedir(),
     platform,
     log,
+    // a portable copy leaves no trace in Windows unless it is told to
+    settingsDefaults: isPortable(path.dirname(process.execPath), fs.existsSync) ? { startWithWindows: false } : undefined,
     settingsOverride: testDownloads ? { defaultDir: testDownloads, categorySubfolders: true, language: 'en', theme: 'light', proxyMode: 'none' } : undefined,
   });
   windows = new Windows({

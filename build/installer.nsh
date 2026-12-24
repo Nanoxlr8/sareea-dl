@@ -25,6 +25,10 @@
 !macro customCheckAppRunning
   nsExec::Exec '"$SYSDIR\schtasks.exe" /Delete /TN "Sareea DL keep alive" /F'
   Pop $0
+  !ifndef BUILD_UNINSTALLER
+    Var /GLOBAL SareeaKeptAlive ; "0" when there was a task
+    StrCpy $SareeaKeptAlive $0
+  !endif
   DetailPrint "Closing Sareea DL"
   ${If} ${FileExists} "$INSTDIR\Sareea DL.exe"
   ${AndIf} ${FileExists} "$APPDATA\Sareea DL\logs\runs.log"
@@ -37,6 +41,15 @@
   nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM "sareea-dl-host.exe" /FI "USERNAME eq $R0"'
   Pop $0
   Sleep 500
+!macroend
+
+; A silent update has no finish page to start the app from. If Windows kept it running before, it is started again hidden,
+; which also makes the task again; after a Quit it leaves at once.
+!macro customInstall
+  ${If} ${Silent}
+  ${AndIf} $SareeaKeptAlive == "0"
+    Exec '"$INSTDIR\Sareea DL.exe" --keep-alive'
+  ${EndIf}
 !macroend
 
 ; Uninstall: remove the browser integration registry keys (HKCU only). User downloads and settings are

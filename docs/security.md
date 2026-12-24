@@ -87,7 +87,7 @@ validated surface between the page and the system, no secrets on disk, and no te
   in our code, never its text. The proxy password is stored only encrypted by Windows and never returns to the page.
 * Two Windows tools are run besides the bridge clean-up, by absolute path and with fixed arguments: `schtasks.exe` for the
   keep-alive task, and `powershell.exe` or `shutdown.exe` for "when finished", after a countdown.
-* Single-instance lock. Start with Windows is off by default and is applied only by the packaged app.
+* Single-instance lock. Start with Windows is on by default in the installed app, off in the portable one, and applied only by a package.
 
 **Bridge pipe**
 

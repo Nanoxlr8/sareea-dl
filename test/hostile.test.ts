@@ -291,6 +291,22 @@ describe('partial data is never thrown away by itself', () => {
     assert.ok(fs.existsSync(p.partPath));
   });
 
+  it('another file of the same size behind the same link, from a server that names no version', async () => {
+    const s = await serve({ etag: () => '' });
+    const p = await part(`${s.url}/a.bin`, 4 * MiB);
+    s.habits.body = makeBuffer(FILE.length, 5);
+    const o = await fetchIt(`${s.url}/a.bin`, { dir: p.dir, partPath: p.partPath });
+    assert.equal(o.d.error?.code, 'changed');
+    assert.ok(fs.existsSync(p.partPath));
+  });
+
+  it('a server without ranges: continuing means reading from the first byte again, not an error', async () => {
+    const s = await serve({ noRanges: true, rate: 20 * MiB });
+    const p = await part(`${s.url}/a.bin`, 4 * MiB);
+    assertWhole(await fetchIt(`${s.url}/a.bin`, { dir: p.dir, partPath: p.partPath }));
+    assert.deepEqual(fs.readdirSync(p.dir), ['a.bin']);
+  });
+
   it('a file that changed its size', async () => {
     const s = await serve();
     const p = await part(`${s.url}/a.bin`, 4 * MiB);

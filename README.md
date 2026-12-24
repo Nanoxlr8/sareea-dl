@@ -12,7 +12,7 @@
 ![Electron](https://img.shields.io/badge/Electron-44-47848F?logo=electron&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
 ![Node 24+](https://img.shields.io/badge/Node-%E2%89%A5%2024-5FA04E?logo=nodedotjs&logoColor=white)
-![Tests: 429 passing](https://img.shields.io/badge/tests-429%20passing-2EA44F)
+![Tests: 431 passing](https://img.shields.io/badge/tests-431%20passing-2EA44F)
 ![Engine: zero runtime dependencies](https://img.shields.io/badge/engine-zero%20runtime%20deps-2EA44F)
 ![Chrome and Edge, Manifest V3](https://img.shields.io/badge/Chrome%20%7C%20Edge-Manifest%20V3-4285F4?logo=googlechrome&logoColor=white)
 
@@ -182,7 +182,7 @@ Ctrl+C pauses cleanly and running the same command again resumes. More in [docs/
 ## Testing
 
 ```
-npm test                  # 429 tests, about 30 seconds
+npm test                  # 431 tests, about a minute
 npm start -- --self-test  # the real app proves an end-to-end download (25 checks, no internet needed)
 npm run package:test      # test flavour, then:
 npm run e2e:extension     # real Chrome (E2E_BROWSER=edge for Edge), real app, real native host: 70 checks

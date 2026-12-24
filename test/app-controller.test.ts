@@ -583,12 +583,15 @@ describe('AppController: list, links and browser', () => {
     assert.ok(held.ok && byHand.ok);
     const always = { start: '00:00', stop: '00:00', days: [0, 1, 2, 3, 4, 5, 6] };
     c.setSettings({ schedule: { ...always, enabled: true } });
-    await wait(300);
-    assert.equal(c.getView(held.id)?.status, 'downloading');
+    const until = async (status: string) => {
+      for (let i = 0; i < 100 && c.getView(held.id)?.status !== status; i++) await wait(50);
+      assert.equal(c.getView(held.id)?.status, status);
+    };
+    await until('downloading');
     assert.equal(c.getStatus().schedule?.open, true);
     c.setSettings({ schedule: { ...always, days: [], enabled: true } });
-    await wait(300);
-    assert.deepEqual([c.getView(held.id)?.status, c.getView(held.id)?.held], ['paused', true]);
+    await until('paused');
+    assert.equal(c.getView(held.id)?.held, true);
     assert.equal(c.getView(byHand.id)?.status, 'downloading');
     c.setSettings({ quiet: { ...always, enabled: true, limitKiBps: 50 }, speedLimitKiBps: 0 });
     assert.deepEqual([c.getStatus().quietHours, c.getStatus().limitKiBps], [true, 50]);

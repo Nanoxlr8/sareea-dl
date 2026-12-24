@@ -1,7 +1,7 @@
 {
   "name": "sareea-dl",
   "productName": "Sareea DL",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Sareea DL - a fast, segmented, resumable download manager (engine, CLI, Electron desktop app, browser extension).",
   "private": true,
   "type": "module",

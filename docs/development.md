@@ -13,7 +13,7 @@ esbuild, so Electron does not need to strip types. Building (not running) the na
 
 ```
 npm install                    # once: electron, esbuild, @electron/packager
-npm test                       # 321 tests (engine, app logic, IPC audit, build flavours, bridge, extension logic, native host), about 9 seconds
+npm test                       # 431 tests (engine, app logic, interface, IPC audit, build flavours, bridge, extension logic, native host), about a minute
 npm start                      # build the TEST flavour (dist-test/), then open the desktop app
 npm start -- --self-test       # same, then prove an end-to-end download through the app and quit
 npm run build                  # esbuild, RELEASE flavour -> dist/ (main.cjs, preload.cjs, renderer/, extension/, host/)
@@ -78,6 +78,13 @@ writes `popup.png` (temporary browser profile, nothing of the real browser is to
 
 `src/renderer` runs in any Chromium browser without the app: build the test flavour, serve `dist-test/renderer` and open
 `index.html?mock`. The options (language, theme, 5000 rows, empty list and so on) are listed at the top of `src/renderer/mock.ts`.
+
+### Continuous integration
+
+`.github/workflows/ci.yml` runs all tests on Linux and on Windows, makes the release package, the installer and the portable zip
+(kept as artifacts), runs the self-test and the extension test, and then `test/installed.ps1`: it installs the release on a real
+desktop, downloads through a kill, waits for Windows to bring the app back, lets it hang, quits it from the tray, updates and
+uninstalls it, and prints screenshots and the CPU and memory of the idle app into the log. Run it on a test machine only.
 
 ## Release artifacts (portable zip and installer)
 

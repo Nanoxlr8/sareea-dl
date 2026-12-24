@@ -56,6 +56,8 @@ export interface ControllerOptions {
   log: Logger;
   /** Applied on top of the loaded settings (used by --self-test). */
   settingsOverride?: Partial<Settings>;
+  /** Other defaults than usual; what the user has chosen counts more. */
+  settingsDefaults?: Partial<Settings>;
   /** How long a removed row can be brought back. */
   undoMs?: number;
 }
@@ -165,7 +167,7 @@ export class AppController extends EventEmitter {
     fs.mkdirSync(opts.dataDir, { recursive: true });
     const onError = (e: unknown) => this.log.error('could not save the settings', e);
     this.settingsFile = new JsonFile(path.join(opts.dataDir, 'settings.json'), { delayMs: 300, onError });
-    this.settings = { ...sanitizeLoadedSettings(this.settingsFile.load().value, defaultSettings(opts.userProfile)), ...(opts.settingsOverride ?? {}) };
+    this.settings = { ...sanitizeLoadedSettings(this.settingsFile.load().value, { ...defaultSettings(opts.userProfile), ...opts.settingsDefaults }), ...(opts.settingsOverride ?? {}) };
     this.finish = new FinishAction({
       countdown: (c) => this.emit('countdown', c),
       perform: (action) => {

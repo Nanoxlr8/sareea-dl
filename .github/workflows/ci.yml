@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Tests on Linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: node node_modules/electron/install.js
+      - run: npx --yes -p typescript@5.9 tsc -p .
+      - run: npm test
+
+  windows:
+    name: Windows app and installer
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: node node_modules/electron/install.js
+      - name: All tests, with the native host and the pipe
+        run: npm test
+      - name: Release package, with the search for test hooks
+        run: npm run package -- --out=release/build
+      - name: Installer and portable zip
+        run: |
+          node node_modules/electron-builder/cli.js --win nsis --x64 --prepackaged "release/build/Sareea DL-win32-x64" --config electron-builder.json --publish never
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node scripts/release-artifacts.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sareea-dl
+          path: |
+            release/*.exe
+            release/*.zip
+            release/SHA256SUMS.txt
+          if-no-files-found: error
+      - name: Self-test in the packaged test flavour
+        run: |
+          npm run package:test
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $p = Start-Process 'out-test/Sareea DL-win32-x64/Sareea DL.exe' '--self-test', "--self-test-out=$env:RUNNER_TEMP\self-test.json" -PassThru
+          $null = $p.Handle
+          if (!$p.WaitForExit(120000)) { throw 'the self-test does not end' }
+          Get-Content "$env:RUNNER_TEMP\self-test.json"
+          exit $p.ExitCode
+      - name: Install, use, kill, hang, quit, update and uninstall it
+        shell: pwsh
+        timeout-minutes: 20
+        run: test/installed.ps1 (Get-Item release/*-setup.exe).FullName
+      - name: Browser extension in Edge
+        env:
+          E2E_BROWSER: edge
+        run: npm run e2e:extension

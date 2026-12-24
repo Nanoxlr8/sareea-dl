@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Sareea DL Integration",
   "short_name": "Sareea DL",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Sends your browser downloads to the Sareea DL desktop app. No content scripts, no access to any site unless you allow it.",
   "minimum_chrome_version": "123",
   "permissions": [

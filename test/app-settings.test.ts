@@ -10,7 +10,7 @@ describe('defaultSettings', () => {
     const d = defaultSettings(PROFILE);
     assert.equal(d.defaultDir, 'C:\\Users\\Tester\\Downloads\\Sareea');
     assert.equal(d.categorySubfolders, true);
-    assert.equal(d.startWithWindows, false, 'no auto-start by default');
+    assert.equal(d.startWithWindows, true, 'it stays there, and Windows starts it again when it is gone');
     assert.equal(d.clipboardWatch, false, 'clipboard watch off by default');
     assert.equal(d.browserAutoStart, false, 'browser auto-start off by default');
     assert.equal(d.theme, 'system');
@@ -91,7 +91,7 @@ describe('sanitizeLoadedSettings', () => {
     assert.equal(s.theme, 'system');
     assert.equal(s.language, 'ar');
     assert.equal(s.defaultDir, d.defaultDir);
-    assert.equal(s.startWithWindows, false);
+    assert.equal(s.startWithWindows, true);
     assert.ok(!('extra' in s));
   });
   it('returns the defaults for junk input', () => {

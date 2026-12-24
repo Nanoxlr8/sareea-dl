@@ -579,7 +579,8 @@ export class Download extends EventEmitter {
     this._downloaded = 0;
     if (!saved) return 0;
     this._baseName = sanitizeFileName(saved.fileName);
-    if (saved.size === null) return 0;
+    // Without ranges only the first byte can be asked for; the old bytes stay until new ones are written over them.
+    if (saved.size === null || !saved.resumable) return 0;
     if (!validateSegments(saved.segments, saved.size) || (await sizeOnDisk(this._partPath as string)) !== saved.size) {
       this._warn('part-invalid');
       return 0;
@@ -631,7 +632,7 @@ export class Download extends EventEmitter {
     }
     if (resuming) {
       if (this._etag) this._versions.add(strongTag(this._etag) as string);
-      const known = this._etag && info.etag ? strongTag(this._etag) === strongTag(info.etag) : this._lastModified && info.lastModified ? this._lastModified === info.lastModified : saved?.url === this.url;
+      const known = this._etag && info.etag ? strongTag(this._etag) === strongTag(info.etag) : this._lastModified && info.lastModified ? this._lastModified === info.lastModified : false;
       this._unproven = !known;
     } else {
       this._unproven = false;

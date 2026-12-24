@@ -77,7 +77,8 @@ function ask(message: object): Promise<{ ok: boolean } | null> {
     sock.on('close', () => resolve(null));
   });
 }
-const up = () => until('the app to answer', async () => (await ask({ type: 'ping' }))?.ok);
+/** The very first start reads all of Electron from a cold disk. */
+const up = () => until('the app to answer', async () => (await ask({ type: 'ping' }))?.ok, 60_000);
 const text = (file: string): string => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '');
 const runs = (): string[] => text(path.join(data, 'logs', 'runs.log')).trim().split('\n').map((l) => l.replace(/^\S+ /, ''));
 const log = (): string => (fs.existsSync(path.join(data, 'logs')) ? fs.readdirSync(path.join(data, 'logs')).filter((f) => f.startsWith('sareea-')).map((f) => text(path.join(data, 'logs', f))).join('') : '');

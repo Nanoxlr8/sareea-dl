@@ -74,7 +74,7 @@ export function defaultSettings(userProfile: string): Settings {
     maxConcurrent: 3,
     defaultConnections: 8,
     speedLimitKiBps: 0,
-    startWithWindows: false,
+    startWithWindows: true,
     theme: 'system',
     language: 'en',
     closeToTray: true,
